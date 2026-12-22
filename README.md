@@ -2,6 +2,8 @@
 
 Three robots, two in plywood and one with human proportions, that copy how you move, live from your camera, from a video file, or from built-in demo moves. Tracking runs on your device; pictures never leave it.
 
+More cameras make it more accurate: Settings > Extra cameras shows a code to scan with another phone, tablet or computer. Those devices send only the positions of your joints, directly over your network or through a small relay.
+
 - Run it here: `npm start`, then open http://localhost:8000
 - Test the pose math: `npm test`
 - Publish: Settings > Pages > Deploy from a branch, folder `/ (root)`

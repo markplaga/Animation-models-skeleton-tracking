@@ -2,7 +2,6 @@
 import { FilesetResolver, PoseLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
 
 const HERE = new URL("../vendor/mediapipe/", import.meta.url).href.replace(/\/$/, "");
-export const BONES = PoseLandmarker.POSE_CONNECTIONS.map(c => [c.start, c.end]);
 
 export class Tracker {
   constructor() { this.task = null; this.where = ""; this.ts = 0; this.ms = 0; this.loading = null }

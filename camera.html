@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Extra camera, Copycat robots</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data: wss://marktheartist-rubens-tube-relay.hf.space wss://marktheartist-boxsmith-relay.hf.space">
+<meta name="theme-color" content="#7d2f2b">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head><body class="helper">
+<h1 id="name">Extra camera</h1>
+<canvas id="view" aria-label="What this camera sees, with the skeleton drawn on it"></canvas>
+<p id="msg" role="status"></p>
+<form id="join"><input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="6-digit code" aria-label="Code from the robots' screen"><button class="btn light">Connect</button></form>
+<button id="start" class="btn light" hidden>Start camera</button>
+<div id="tools" hidden><button class="btn" id="flip">Flip camera</button><button class="btn" id="stop">Stop</button><button class="btn" id="leave">Disconnect</button></div>
+<p class="note">The picture stays on this device. Only the positions of your joints are sent to the robots.</p>
+<video id="video" playsinline muted></video>
+<script type="module" src="src/helper.js"></script>
+</body></html>

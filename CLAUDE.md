@@ -14,6 +14,9 @@ The first version is built (see "The app"). Items under "Suggested design" that 
   - Foot roll and forearm twist cannot be tracked: a foot on the ground stays level, a lifted one follows the shin.
 - `src/life.js`: the lifelike female robot (`life`): shapes made in code, ball joints, and `LifeSolver`, which gives each link a quaternion relative to its parent instead of joint angles. `RANGE` holds her human limits. Waist twist, forearm roll and foot heading are tracked for her only.
 - `SPOTS` in `src/app.js` places each combination of robots.
+- Extra cameras: `camera.html` + `src/helper.js` track on a second or third device and send body points only. Pairing is a 6-digit code or QR (`vendor/qrcode`).
+  - `src/link.js`: the devices meet through the owner's own relay (Hugging Face Space `MarkTheArtist/rubens-tube-relay`, then `boxsmith-relay`; the same ones VertBird uses, 60 messages a second per device), then switch to a direct WebRTC channel on the same network (no STUN server). `?relay=/ws` uses a relay on the page's own server, for tests. Both pages' `connect-src` must list the relays.
+  - `src/fuse.js`: lines the cameras up from the skeletons alone, learns how much each one squashes depth, carries late skeletons to now, and blends each joint by which camera sees it best. Only tested with simulated side views (`test/fuse.test.js`).
 - `?cpu` in the address forces tracking on the processor.
 - Not built yet: recording to video, extra figures, two people, jumps (the lowest point always stays on the floor).
 
