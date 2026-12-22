@@ -1,10 +1,11 @@
 import { BodyReader, CAMERA_LEAN, WoodSolver, BoltSolver } from "./pose.js";
 import { person, MOVES } from "./human.js";
 import { loadFigure } from "./figure.js";
+import { LifeSolver, makeLife } from "./life.js";
 import { makeStage } from "./stage.js";
 
 const $ = i => document.getElementById(i), video = $("video");
-const set = { source: "demo", who: "wood", limits: "real", mirror: true, smooth: 35, move: "dance" };
+const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "dance" };
 let stage, dance, figures = {}, tracker = null, BONES = [], stream = null, fileUrl = null, pick = 0;
 let t = 0, last = 0, playing = true, lastTime = -1, lastFound = 0, fresh = 0, seen = null, body = null, alone = 0, dirty = false;
 const reader = new BodyReader();
@@ -70,7 +71,7 @@ function advance(dt) {
   // Keep the last pose through a short dropout, then relax to standing.
   seen = found ?? (now - lastFound > 500 ? null : seen); return !!found || now - lastFound > 500;
 }
-const active = () => set.who === "both" ? ["wood", "bolt"] : [set.who];
+const active = () => set.who;
 function move(dt) {
   const smoothing = set.smooth / 100, limits = set.limits === "real";
   if (advance(dt) || dirty) { // settings also apply while a video is paused
@@ -98,17 +99,20 @@ function preview() {
 const LINES = [[0, 1], [1, 2], [2, 3], [3, 7], [0, 4], [4, 5], [5, 6], [6, 8], [9, 10], [11, 12], [11, 13], [13, 15], [15, 17], [15, 19], [15, 21], [12, 14], [14, 16], [16, 18], [16, 20], [16, 22], [11, 23], [12, 24], [23, 24], [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [27, 31], [28, 32], [29, 31], [30, 32]];
 
 // ---- controls
+// Where they stand, and how wide the view must be. Staggered front to back so that stretched arms pass each other.
+const SPOTS = { life: [390, { life: [0, 0] }], wood: [390, { wood: [0, 0] }], bolt: [390, { bolt: [0, 0] }], "wood,bolt": [640, { wood: [128, 0], bolt: [-190, 0] }],
+  "life,wood": [660, { life: [-140, -70], wood: [140, 70] }], "life,bolt": [620, { life: [118, 0], bolt: [-185, 0] }], "life,wood,bolt": [740, { life: [-5, -150], wood: [185, 70], bolt: [-195, 70] }] };
 const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === v) };
 function show() {
   dirty = true;
-  press("source", set.source); press("who", set.who); press("limits", set.limits);
+  press("source", set.source); for (const b of $("who").children) b.setAttribute("aria-pressed", set.who.includes(b.dataset.v)); press("limits", set.limits);
   $("mirror").checked = set.mirror; $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
   $("move").hidden = set.source !== "demo"; $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
-  const both = set.who === "both"; if (figures.wood) {
-    figures.wood.fig.root.visible = set.who !== "bolt"; figures.bolt.fig.root.visible = set.who !== "wood";
-    figures.wood.fig.x = both ? 128 : 0; figures.bolt.fig.x = both ? -190 : 0; if (stage) stage.view.width = both ? 640 : 390;
+  if (figures.wood) {
+    const [wide, spots] = SPOTS[["life", "wood", "bolt"].filter(n => set.who.includes(n)).join()]; stage.view.width = wide;
+    for (const n in figures) { const f = figures[n].fig, at = spots[n]; f.root.visible = !!at; if (at) [f.x, f.y] = at }
   }
-  try { localStorage.setItem("copycat", JSON.stringify({ ...set, source: "demo" })) } catch { /* private browsing */ }
+  try { localStorage.setItem("copycat2", JSON.stringify({ ...set, source: "demo" })) } catch { /* private browsing */ }
   layout();
 }
 function layout() {
@@ -119,7 +123,7 @@ function layout() {
 }
 const on = (id, fn) => $(id).addEventListener("click", e => { const v = e.target.closest("button")?.dataset.v; if (v) fn(v) });
 on("source", v => { if (v === "demo") toDemo(); else if (v === "camera") toCamera(); else $("file").click() });
-on("who", v => { set.who = v; show() });
+on("who", v => { const w = set.who.includes(v) ? set.who.filter(n => n !== v) : [...set.who, v]; if (w.length) set.who = w; show() }); // at least one stays
 on("limits", v => { set.limits = v; show() });
 $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) toFile(f) };
 $("move").onchange = e => { set.move = e.target.value; t = 0; playing = true; show() };
@@ -153,11 +157,12 @@ function frame(now) {
 try {
   const get = f => fetch(new URL(f, import.meta.url)).then(r => { if (!r.ok) throw new Error(f); return r.json() });
   const [robots, moves] = await Promise.all([get("../data/robots.json"), get("../data/dance.json")]); dance = moves;
-  try { const s = JSON.parse(localStorage.getItem("copycat") ?? "{}"); for (const k in set) if (typeof s[k] === typeof set[k]) set[k] = s[k] } catch { /* start fresh */ }
-  if (!MOVES[set.move]) set.move = "dance"; if (!["wood", "bolt", "both"].includes(set.who)) set.who = "wood";
+  try { const s = JSON.parse(localStorage.getItem("copycat2") ?? "{}"); for (const k in set) if (typeof s[k] === typeof set[k]) set[k] = s[k] } catch { /* start fresh */ }
+  if (!MOVES[set.move]) set.move = "dance"; set.who = Array.isArray(set.who) ? ["life", "wood", "bolt"].filter(n => set.who.includes(n)) : []; if (!set.who.length) set.who = ["life"];
   for (const [k, m] of Object.entries(MOVES)) $("move").add(new Option(m.name, k));
   stage = makeStage($("stage")); stage.view.moved = () => { $("look").hidden = false };
   for (const [n, S] of [["wood", WoodSolver], ["bolt", BoltSolver]]) { const fig = loadFigure(robots[n]); stage.scene.add(fig.root); figures[n] = { fig, solver: new S(robots[n].joints), q: null } }
+  { const fig = makeLife(); stage.scene.add(fig.root); figures.life = { fig, solver: new LifeSolver(), q: null } }
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) playing = false;
   show(); say(""); requestAnimationFrame(frame); document.fonts?.ready.then(layout);
   window.app = { set, figures, reader, get tracker() { return tracker }, get body() { return body }, get seen() { return seen }, get t() { return t }, set t(v) { t = v } }; // for tests and the console

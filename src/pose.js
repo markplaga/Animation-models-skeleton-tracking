@@ -100,7 +100,8 @@ export class BodyReader {
     const hands = {}, feet = {}, floor = Math.min(P(r.ankle)[2], P(l.ankle)[2]);
     for (const k of ["r", "l"]) {
       const m = side[k], hand = unit(sub(mid(P(m.pinky), P(m.index)), P(m.wrist)));
-      hands[k] = { d: ease(local(hand), old?.hands[k].d) ?? old?.hands[k].d ?? [0, 0, -1], w: fade("hand_" + k, vis(m.elbow, m.wrist, m.pinky, m.index)) };
+      const knuckles = ease(local(unit(sub(P(m.index), P(m.pinky)))), old?.hands[k].side) ?? old?.hands[k].side ?? [0, -1, 0];
+      hands[k] = { side: knuckles, d: ease(local(hand), old?.hands[k].d) ?? old?.hands[k].d ?? [0, 0, -1], w: fade("hand_" + k, vis(m.elbow, m.wrist, m.pinky, m.index)) };
       const foot = sub(P(m.toe), P(m.heel)), flat = Math.hypot(foot[0], foot[1]), down = 1 - step(P(m.ankle)[2] - floor, .06, .22);
       // The tracker is unsure about feet, so a foot that is on the ground and nearly level counts as level.
       let toes = Math.atan2(foot[2], flat) * DEG - FOOT_SLOPE; toes *= lerp(1, step(Math.abs(toes), 12, 34), down);
@@ -116,7 +117,8 @@ export class BodyReader {
     // In profile the far eye and ear are guesses, and the guess looks like a tilt: trust it less as the head turns.
     const yaw = Math.atan2(hx[1], hx[0]) * DEG; up = unit([up[0] * (1 - .85 * step(Math.abs(yaw), 12, 40)), up[1], up[2]]) ?? up;
     const head = { up, yaw, w: fade("head", vis(0, r.eye, l.eye)) };
-    return this.last = { x, y, z, rawUp, rawNod, seen, wl: hips, limbs, hands, feet, head };
+    const shX = local(unit(sub(P(r.shoulder), P(l.shoulder)))) ?? [1, 0, 0], hipX = local(unit(sub(P(r.hip), P(l.hip)))) ?? [1, 0, 0];
+    return this.last = { shX, hipX, headX: hx, x, y, z, rawUp, rawNod, seen, wl: hips, limbs, hands, feet, head };
   }
 }
 

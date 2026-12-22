@@ -12,11 +12,13 @@ The first version is built (see "The app"). Items under "Suggested design" that 
 - The `wood` robot's wrists and ankles are not in the owner's original CAD. `tools/add_wrists_ankles.py` made them from his own sheet outlines and hinge (`check` reports collisions). `reference/robot-dance.html` still has the robot without them.
   - `wrist` / `ankle` swing about X (positive = hand forward, toes up), then `wrist_sway` / `ankle_sway` about Y. Limits: wrist 60 and 25 degrees, ankle 40 and 20.
   - Foot roll and forearm twist cannot be tracked: a foot on the ground stays level, a lifted one follows the shin.
+- `src/life.js`: the lifelike female robot (`life`): shapes made in code, ball joints, and `LifeSolver`, which gives each link a quaternion relative to its parent instead of joint angles. `RANGE` holds her human limits. Waist twist, forearm roll and foot heading are tracked for her only.
+- `SPOTS` in `src/app.js` places each combination of robots.
 - `?cpu` in the address forces tracking on the processor.
 - Not built yet: recording to video, extra figures, two people, jumps (the lowest point always stays on the floor).
 
 ## What is here
-- `data/robots.json`: both robots' real CAD parts and joints, in mm, Z up, front facing -Y. Keys `wood` (his own cross-piece hinges, two-way joints) and `bolt` (bolted pivots).
+- `data/robots.json`: both plywood robots' real CAD parts and joints, in mm, Z up, front facing -Y. Keys `wood` (his own cross-piece hinges, two-way joints) and `bolt` (bolted pivots).
   - `parts[]`: `v` = base64 int16 vertices x 50, `i` = base64 uint16 indices, `face` = number of face triangles (the rest are charred cut edges), `c` = color.
   - `bodies[]`: `part`, `m` = 3x4 placement, `j` = joint chain from the root outward.
   - `joints{}`: `axis`, `at` (pivot), `limit` in degrees.

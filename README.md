@@ -1,6 +1,6 @@
 # Copycat robots
 
-Two plywood robots that copy how you move, live from your camera, from a video file, or from built-in demo moves. Tracking runs on your device; pictures never leave it.
+Three robots, two in plywood and one with human proportions, that copy how you move, live from your camera, from a video file, or from built-in demo moves. Tracking runs on your device; pictures never leave it.
 
 - Run it here: `npm start`, then open http://localhost:8000
 - Test the pose math: `npm test`

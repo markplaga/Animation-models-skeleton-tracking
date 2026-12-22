@@ -1,6 +1,6 @@
 // The demo performer: a made-up person whose moves come out as the same 33 landmarks the camera
 // tracker gives, so demos run through exactly the same math as a real person.
-import { add, mul, forward, turn, FOOT_SLOPE } from "./pose.js";
+import { add, sub, mul, forward, turn, FOOT_SLOPE } from "./pose.js";
 
 const RAD = Math.PI / 180;
 const rx = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c] };
@@ -9,6 +9,7 @@ const rz = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c 
 
 /**
  * toes_r / toes_l: degrees the toes point up from level; feet are flat unless told otherwise.
+ * twist: shoulders turned against the hips. palm_r / palm_l: forearm roll; 0 has the thumbs forward.
  * j: joint angles in degrees, named as on the robots, plus yaw, lean (forward), side, turn (head), hop (m).
  * The performer faces the camera, so the +X "r" side is their left.
  * Returns { world, image }: meters hip-centered, and 0..1 picture positions for a 3:4 view.
@@ -24,13 +25,13 @@ export function person(j, aspect = .75) {
     const sh = [.18 * x, 0, .5], hp = [.1 * x, 0, 0];
     const [el, wr, arm] = limb(sh, ["shoulder", "shoulder_out", "elbow", "elbow_sway"], s, 1, .28, .25);
     const f = arm(turn([0, 0, -1], g("wrist_" + s) * RAD, g("wrist_sway_" + s) * RAD, 1)), [kn, an] = limb(hp, ["hip", "hip_out", "knee", "knee_sway"], s, -1, .42, .42);
-    P[11 + o] = sh; P[13 + o] = el; P[15 + o] = wr; P[17 + o] = add(wr, mul(f, .09)); P[19 + o] = add(wr, add(mul(f, .1), [.02 * x, 0, 0])); P[21 + o] = add(wr, mul(f, .04));
+    P[11 + o] = sh; P[13 + o] = el; P[15 + o] = wr; const palm = arm(rz([0, -.02, 0], g("palm_" + s) * RAD)); P[17 + o] = add(wr, sub(mul(f, .09), palm)); P[19 + o] = add(wr, add(mul(f, .1), palm)); P[21 + o] = add(wr, mul(f, .04));
     P[23 + o] = hp; P[25 + o] = kn; P[27 + o] = an;
     const head = v => { let h = rz(v, g("turn") * RAD); h = ry(h, -g("neck_tilt") * RAD); h = rx(h, -g("neck_nod") * RAD); return add(h, [0, 0, .58]) };
     P[1 + o * 3] = head([.02 * x, -.09, .13]); P[2 + o * 3] = head([.032 * x, -.085, .13]); P[3 + o * 3] = head([.045 * x, -.08, .13]);
     P[7 + o] = head([.075 * x, 0, .11]); P[9 + o] = head([.025 * x, -.0582, .04]); P[0] = head([0, -.11, .09]);
   }
-  const R = P.map(p => p && body(p));
+  const R = P.map((p, i) => p && body(i < 23 ? rz(p, g("twist") * RAD) : p));
   for (const [s, o] of [["r", 0], ["l", 1]]) { // feet turn with the body but do not lean with it
     const a = (g("toes_" + s) + FOOT_SLOPE) * RAD, dir = rz([0, -Math.cos(a), Math.sin(a)], g("yaw") * RAD), heel = add(R[27 + o], add(rz([0, .05, 0], g("yaw") * RAD), [0, 0, -.03]));
     R[29 + o] = heel; R[31 + o] = add(heel, mul(dir, .21));
@@ -66,6 +67,8 @@ export const MOVES = {
   hands: { name: "Hands and feet", at(t) {
     const w = wave(t, .5), v = wave(t, .5, .25), k = up(t, .25), o = { wrist_r: 50 * w, wrist_l: 50 * w, wrist_sway_r: 20 * v, wrist_sway_l: 20 * v, hip_r: 45 * k, knee_r: 30 * k, toes_r: 32 * wave(t, 1) * k, neck_nod: -8 * k };
     both(o, "shoulder_out", 25, -25); both(o, "elbow", 80); return o } },
+  flow: { name: "Stretch and twist", at(t) {
+    const a = up(t, .125), w = wave(t, .125), k = up(t, .25), o = { twist: 32 * w, side: 10 * w, turn: 25 * w, neck_tilt: 10 * w, palm_r: 80 * w, palm_l: 80 * w, shoulder_out_r: 30 + 125 * a, shoulder_out_l: -30 - 125 * (1 - a), elbow_r: 35 + 30 * k, elbow_l: 35 + 30 * k, wrist_sway_r: 18 * wave(t, .25), wrist_sway_l: 18 * wave(t, .25), hip_out_r: 28 * k * a, hip_out_l: -28 * k * (1 - a), toes_r: -30 * k * a, toes_l: -30 * k * (1 - a) }; return o } },
   turn: { name: "Turn around", at(t) {
     const o = { yaw: (t * 45) % 360, hip_r: 14 * up(t, 1), hip_l: 14 * up(t, 1, .5), knee_r: 28 * up(t, 1), knee_l: 28 * up(t, 1, .5) }; both(o, "shoulder_out", 62, -62); both(o, "elbow_sway", 25, -25); return o } }
 };
