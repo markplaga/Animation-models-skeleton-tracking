@@ -17,6 +17,7 @@ The first version is built (see "The app"). Items under "Suggested design" that 
 - Extra cameras: `camera.html` + `src/helper.js` track on a second or third device and send body points only. Pairing is a 6-digit code or QR (`vendor/qrcode`).
   - `src/link.js`: the devices meet through the owner's own relay (Hugging Face Space `MarkTheArtist/rubens-tube-relay`, then `boxsmith-relay`; the same ones VertBird uses, 60 messages a second per device), then switch to a direct WebRTC channel on the same network (no STUN server). `?relay=/ws` uses a relay on the page's own server, for tests. Both pages' `connect-src` must list the relays.
   - `src/fuse.js`: lines the cameras up from the skeletons alone, learns how much each one squashes depth, carries late skeletons to now, and blends each joint by which camera sees it best. Only tested with simulated side views (`test/fuse.test.js`).
+- A video file plays with its sound (`playVideo` in `src/app.js`); if the browser refuses, it plays silently and the speaker button turns sound on. The camera is always muted.
 - `?cpu` in the address forces tracking on the processor.
 - Not built yet: recording to video, extra figures, two people, jumps (the lowest point always stays on the floor).
 

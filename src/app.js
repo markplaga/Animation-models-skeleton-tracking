@@ -9,7 +9,7 @@ import { drawSkeleton } from "./skeleton.js";
 import { qrcode } from "../vendor/qrcode/qrcode.mjs";
 
 const $ = i => document.getElementById(i), video = $("video");
-const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "dance" };
+const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "dance", sound: true };
 let stage, dance, figures = {}, tracker = null, stream = null, fileUrl = null, pick = 0;
 let t = 0, last = 0, playing = true, lastTime = -1, lastFound = 0, fresh = 0, seen = null, body = null, alone = 0, dirty = false;
 const reader = new BodyReader(), fusion = new Fusion(CAMERA_LEAN);
@@ -51,17 +51,34 @@ async function toCamera() {
   await begin(mine);
 }
 async function toFile(f) {
-  const mine = ++pick; stopVideo(); fileUrl = URL.createObjectURL(f); video.loop = true; video.src = fileUrl; use("video"); await begin(mine);
+  const mine = ++pick; stopVideo(); refused = false; fileUrl = URL.createObjectURL(f); video.loop = true; video.src = fileUrl; use("video"); await begin(mine);
+}
+let refused = false; // the browser would not play this video with sound
+/** Plays with sound if wanted. The camera is always silent. */
+async function playVideo() {
+  video.muted = set.source !== "video" || !set.sound || refused;
+  try { await video.play() }
+  catch (e) { // some browsers only allow sound straight after a tap: play silently and let the sound button turn it on
+    if (e.name === "AbortError") return; // paused or replaced meanwhile
+    if (e.name !== "NotAllowedError" || video.muted) throw e;
+    refused = video.muted = true; show(); await video.play();
+  }
 }
 async function begin(mine) {
-  try { await Promise.all([video.play(), getTracker(mine)]); if (mine === pick) { lastFound = performance.now(); say("Stand back so your whole body shows", 4) } }
+  try {
+    const wait = set.source === "video" && !tracker?.task; await playVideo(); if (mine !== pick) return;
+    if (wait) video.pause(); // so the sound does not run ahead of the robots while the tracker loads
+    await getTracker(mine); if (mine !== pick) return;
+    if (wait) { video.currentTime = 0; if (playing) await playVideo() }
+    if (mine === pick) { lastFound = performance.now(); say(refused ? "Tap the speaker button for sound" : set.source === "video" ? "" : "Stand back so your whole body shows", refused ? 6 : 4) }
+  }
   catch (e) {
     if (mine !== pick) return; console.error(e);
     toDemo(video.error || e.name === "NotSupportedError" ? "This video cannot be played here. Try an MP4 or MOV." : "The body tracker did not start. Check your connection and try again.");
   }
 }
 async function keepAwake() { try { await navigator.wakeLock?.request("screen") } catch { /* the screen may dim; nothing else changes */ } }
-document.addEventListener("visibilitychange", () => { if (document.hidden) return; last = 0; if (set.source !== "demo") { if (playing && (stream || fileUrl)) video.play().catch(() => {}); if (stream) keepAwake() } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; last = 0; if (set.source !== "demo") { if (playing && (stream || (fileUrl && tracker?.task))) playVideo().catch(() => {}); if (stream) keepAwake() } });
 
 // ---- one step: landmarks -> body -> joints
 function advance(dt) {
@@ -112,7 +129,7 @@ function show() {
   dirty = true;
   press("source", set.source); for (const b of $("who").children) b.setAttribute("aria-pressed", set.who.includes(b.dataset.v)); press("limits", set.limits);
   $("mirror").checked = set.mirror; $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
-  $("move").hidden = set.source !== "demo"; $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  $("move").hidden = set.source !== "demo"; $("sound").hidden = set.source !== "video"; $("sound").setAttribute("aria-pressed", set.sound && !refused); $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   if (figures.wood) {
     const [wide, spots] = SPOTS[["life", "wood", "bolt"].filter(n => set.who.includes(n)).join()]; stage.view.width = wide;
     for (const n in figures) { const f = figures[n].fig, at = spots[n]; f.root.visible = !!at; if (at) [f.x, f.y] = at }
@@ -134,7 +151,8 @@ $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if
 $("move").onchange = e => { set.move = e.target.value; t = 0; playing = true; show() };
 $("mirror").onchange = e => { set.mirror = e.target.checked; reader.reset(); show() };
 $("smooth").oninput = e => { set.smooth = +e.target.value; show() };
-$("play").onclick = () => { playing = !playing; if (set.source === "video") playing ? video.play().catch(() => {}) : video.pause(); show() };
+$("play").onclick = () => { playing = !playing; if (set.source === "video") { if (!playing) video.pause(); else if (tracker?.task) playVideo().catch(() => {}) } show() };
+$("sound").onclick = () => { set.sound = refused || !set.sound; refused = false; video.muted = !set.sound; show(); if (playing && tracker?.task && video.paused) playVideo().catch(() => {}) };
 $("level").onclick = () => { if (set.source === "demo") return say("This is for the camera and videos", 3); say(reader.level() ? "Set. This stance now counts as upright." : "Step into view first", 3) };
 $("gear").onclick = () => { const p = $("panel"); p.hidden = !p.hidden; $("gear").setAttribute("aria-expanded", !p.hidden); document.body.classList.toggle("panel-open", !p.hidden); layout() };
 $("look").onclick = () => { stage.resetView(); $("look").hidden = true };
