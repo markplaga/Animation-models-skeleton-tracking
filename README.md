@@ -1,5 +1,9 @@
-# Animation models + skeleton tracking
+# Copycat robots
 
-A web app where realistic 3D figures, starting with two laser-cut plywood robots, copy a person's pose live from a camera.
+Two plywood robots that copy how you move, live from your camera, from a video file, or from built-in demo moves. Tracking runs on your device; pictures never leave it.
 
-Status: not built yet. `CLAUDE.md` has the plan. `reference/robot-dance.html` is a working page that already draws and moves both robots.
+- Run it here: `npm start`, then open http://localhost:8000
+- Test the pose math: `npm test`
+- Publish: Settings > Pages > Deploy from a branch, folder `/ (root)`
+
+`CLAUDE.md` explains how it works. `reference/` has the original dance page the robots came from. Libraries in `vendor/` keep their own licenses.

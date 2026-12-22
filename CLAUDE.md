@@ -2,7 +2,15 @@
 
 Goal, in the owner's words: "a web app that will realistically display figures, like robots, and follow the pose as perceived by skeleton tracking of human."
 
-Nothing is built yet. This file is the plan; everything under "Suggested" is a proposal and can change.
+The first version is built (see "The app"). Items under "Suggested design" that are not in it yet are proposals and can change.
+
+## The app
+- Plain static files, no build step. `npm start` serves it on port 8000, `npm test` runs the pose tests.
+- `src/pose.js`: all pose math, no dependencies. `src/human.js`: demo performer that emits MediaPipe-style landmarks. `src/figure.js`: robot loader, floor planting. `src/stage.js`: scene and camera. `src/tracker.js`: MediaPipe. `src/app.js`: sources and controls.
+- `vendor/` holds three.js 0.160.1, tasks-vision 1.2.3 with its wasm, the full pose model and the fonts, so nothing loads from other sites. MediaPipe tries to send usage metrics to Google; the `connect-src` rule in `index.html` blocks that. Keep it.
+- The tracker reads upright people as leaning about 8-10 degrees toward the camera and faces as sloping 16 degrees; `CAMERA_LEAN` and `FACE_SLOPE` correct this (measured on two photos only).
+- `?cpu` in the address forces tracking on the processor.
+- Not built yet: recording to video, extra figures, two people, jumps (the lowest point always stays on the floor).
 
 ## What is here
 - `data/robots.json`: both robots' real CAD parts and joints, in mm, Z up, front facing -Y. Keys `wood` (his own cross-piece hinges, two-way joints) and `bolt` (bolted pivots).

@@ -1,0 +1,61 @@
+// The demo performer: a made-up person whose moves come out as the same 33 landmarks the camera
+// tracker gives, so demos run through exactly the same math as a real person.
+import { add, mul, forward } from "./pose.js";
+
+const RAD = Math.PI / 180;
+const rx = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c] };
+const ry = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c] };
+const rz = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]] };
+
+/**
+ * j: joint angles in degrees, named as on the robots, plus yaw, lean (forward), side, turn (head), hop (m).
+ * The performer faces the camera, so the +X "r" side is their left.
+ * Returns { world, image }: meters hip-centered, and 0..1 picture positions for a 3:4 view.
+ */
+export function person(j, aspect = .75) {
+  const g = (n, d = 0) => j[n] ?? d, P = Array(33).fill(null);
+  const body = v => rz(rx(ry(v, g("side") * RAD), g("lean") * RAD), g("yaw") * RAD);
+  const limb = (at, names, s, k2, a, b) => {
+    const [u, f] = forward(names.map(n => g(n + "_" + s) * RAD), k2), p = add(at, mul(u, a)); return [p, add(p, mul(f, b)), f];
+  };
+  for (const [s, x, o] of [["r", 1, 0], ["l", -1, 1]]) {
+    const sh = [.18 * x, 0, .5], hp = [.1 * x, 0, 0];
+    const [el, wr, f] = limb(sh, ["shoulder", "shoulder_out", "elbow", "elbow_sway"], s, 1, .28, .25);
+    const [kn, an] = limb(hp, ["hip", "hip_out", "knee", "knee_sway"], s, -1, .42, .42);
+    P[11 + o] = sh; P[13 + o] = el; P[15 + o] = wr; P[17 + o] = add(wr, mul(f, .09)); P[19 + o] = add(wr, add(mul(f, .1), [.02 * x, 0, 0])); P[21 + o] = add(wr, mul(f, .04));
+    P[23 + o] = hp; P[25 + o] = kn; P[27 + o] = an; P[29 + o] = add(an, [0, .05, -.05]); P[31 + o] = add(an, [0, -.16, -.05]);
+    const head = v => { let h = rz(v, g("turn") * RAD); h = ry(h, -g("neck_tilt") * RAD); h = rx(h, -g("neck_nod") * RAD); return add(h, [0, 0, .58]) };
+    P[1 + o * 3] = head([.02 * x, -.09, .13]); P[2 + o * 3] = head([.032 * x, -.085, .13]); P[3 + o * 3] = head([.045 * x, -.08, .13]);
+    P[7 + o] = head([.075 * x, 0, .11]); P[9 + o] = head([.025 * x, -.0582, .04]); P[0] = head([0, -.11, .09]);
+  }
+  const R = P.map(body), low = Math.min(...R.map(p => p[2])), far = 3.1, f = 1.45;
+  const world = R.map(p => ({ x: p[0], y: -p[2], z: p[1], visibility: 1 }));
+  const image = R.map(p => { const z = p[2] - low + g("hop") - .85, d = far + p[1]; return { x: .5 + p[0] * f / d / aspect, y: .5 - z * f / d, visibility: 1 } });
+  return { world, image };
+}
+
+// ---- moves. t is in seconds; every move loops smoothly.
+const wave = (t, f, a = 0) => Math.sin(2 * Math.PI * (t * f + a)), up = (t, f, a = 0) => .5 - .5 * Math.cos(2 * Math.PI * (t * f + a));
+const both = (o, n, v, m = v) => { o[n + "_r"] = v; o[n + "_l"] = m };
+/** One value of the plywood robot's dance: keys are [beat, value], reached with a quick snap. */
+function key(p, b, beats = 48) {
+  let v = p.at(-1)[1], at = p.at(-1)[0] - beats;
+  for (const [t, to] of p) { const f = Math.min(t - at, .84); if (b <= t - f) return v; if (b < t) { const u = (b - t + f) / f; return v + (to - v) * u * u * (3 - 2 * u) } v = to; at = t }
+  return v;
+}
+export const MOVES = {
+  dance: { name: "Robot dance", at: (t, dance) => Object.fromEntries(Object.entries(dance).map(([n, p]) => [n, key(p, (t / .5) % 48)])) },
+  wave: { name: "Wave", at(t) {
+    const o = { neck_tilt: 8 * wave(t, .5), side: 3 * wave(t, .5), turn: 10 * wave(t, .25), elbow_l: 25, shoulder_out_l: -14 };
+    o.shoulder_out_r = 78; o.elbow_sway_r = 72 + 28 * wave(t, 1); return o } },
+  jacks: { name: "Jumping jacks", at(t) {
+    const k = up(t, .8), o = { hop: .1 * up(t, 1.6) }; both(o, "shoulder_out", 8 + 158 * k, -8 - 158 * k); both(o, "hip_out", 3 + 24 * k, -3 - 24 * k); return o } },
+  squats: { name: "Squats", at(t) {
+    const k = up(t, .4), o = { lean: 28 * k, neck_nod: 14 * k }; both(o, "hip", 95 * k); both(o, "knee", 92 * k); both(o, "shoulder", 5 + 95 * k); both(o, "hip_out", 8 * k + 2, -8 * k - 2); both(o, "elbow", 10); return o } },
+  march: { name: "March", at(t) {
+    const a = up(t, .9), b = up(t, .9, .5), s = wave(t, .9, -.25); return { hip_r: 80 * a * a, knee_r: 85 * a * a, hip_l: 80 * b * b, knee_l: 85 * b * b, shoulder_r: -38 * s, shoulder_l: 38 * s, elbow_r: 70, elbow_l: 70, yaw: 5 * s, shoulder_out_r: 6, shoulder_out_l: -6 } } },
+  reach: { name: "Arms overhead", at(t) {
+    const a = up(t, .25), b = up(t, .25, .5), o = { side: 9 * wave(t, .25), neck_nod: 10 }; o.shoulder_r = 25 + 150 * a; o.shoulder_l = 25 + 150 * b; both(o, "shoulder_out", 10, -10); both(o, "elbow", 12); return o } },
+  turn: { name: "Turn around", at(t) {
+    const o = { yaw: (t * 45) % 360, hip_r: 14 * up(t, 1), hip_l: 14 * up(t, 1, .5), knee_r: 28 * up(t, 1), knee_l: 28 * up(t, 1, .5) }; both(o, "shoulder_out", 62, -62); both(o, "elbow_sway", 25, -25); return o } }
+};

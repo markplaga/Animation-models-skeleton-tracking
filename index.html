@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Copycat robots</title>
+<meta name="description" content="Plywood robots that copy how you move, live from your camera.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- The page may only connect to its own site, so camera pictures and usage data cannot be sent anywhere. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<meta name="theme-color" content="#7d2f2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Copycat robots">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<canvas id="stage" aria-label="Plywood robots copying a person's pose. Drag to look around, pinch to zoom."></canvas>
+<header>
+  <h1>Copycat robots</h1>
+  <figure id="peek"><canvas id="preview" aria-label="What the tracker sees, with the skeleton drawn on it"></canvas></figure>
+</header>
+<p id="msg" role="status">Setting up the robots…</p>
+<button id="look" class="btn light" hidden>Reset view</button>
+
+<section id="panel" aria-label="Settings" hidden>
+  <fieldset><legend>Robots</legend><div class="pick" id="who"><button data-v="wood">Hinged</button><button data-v="bolt">Bolted</button><button data-v="both">Both</button></div></fieldset>
+  <fieldset><legend>Movement</legend><div class="pick" id="limits"><button data-v="real">Real joint limits</button><button data-v="free">Free</button></div></fieldset>
+  <label class="row"><span>Mirror me</span><input type="checkbox" role="switch" id="mirror"></label>
+  <label class="row slide"><span>Smoothing</span><input type="range" id="smooth" min="0" max="100" step="5"><output id="smoothv"></output></label>
+  <div class="row"><span>Stand straight, then<br>set upright</span><button class="btn" id="level">Set upright</button></div>
+</section>
+
+<footer id="dock">
+  <div class="pick" id="source" role="group" aria-label="Where the moves come from"><button data-v="demo">Demo</button><button data-v="camera">Camera</button><button data-v="video">Video</button></div>
+  <select id="move" class="btn" aria-label="Demo move"></select>
+  <button id="play" class="btn icon" hidden aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="if-on" d="M7 5v14M17 5v14"/><path class="if-off" d="M7 4.5v15l12-7.5z"/></svg></button>
+  <button id="gear" class="btn" aria-expanded="false" aria-controls="panel">Settings</button>
+  <button id="full" class="btn icon" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</footer>
+<button id="exit" class="btn" hidden>Exit full screen</button>
+<input type="file" id="file" accept="video/*" hidden>
+<video id="video" playsinline muted></video>
+<script type="module" src="src/app.js"></script>
+</body></html>
