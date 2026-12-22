@@ -1,0 +1,34 @@
+# Project brief
+
+Goal, in the owner's words: "a web app that will realistically display figures, like robots, and follow the pose as perceived by skeleton tracking of human."
+
+Nothing is built yet. This file is the plan; everything under "Suggested" is a proposal and can change.
+
+## What is here
+- `data/robots.json`: both robots' real CAD parts and joints, in mm, Z up, front facing -Y. Keys `wood` (his own cross-piece hinges, two-way joints) and `bolt` (bolted pivots).
+  - `parts[]`: `v` = base64 int16 vertices x 50, `i` = base64 uint16 indices, `face` = number of face triangles (the rest are charred cut edges), `c` = color.
+  - `bodies[]`: `part`, `m` = 3x4 placement, `j` = joint chain from the root outward.
+  - `joints{}`: `axis`, `at` (pivot), `limit` in degrees.
+- `reference/robot-dance.html`: working three.js 0.160.1 page. Reuse its `robot()` loader and `pose()`, wood-grain shader, lighting, camera fitting and drag/pinch controls.
+- `reference/export-robots.py`: how `robots.json` was made. It needs CAD files that are not in this repo.
+
+## Joint facts
+- Suffix `_r` is the robot's +X side, which is on the viewer's right when it faces the camera (anatomically its left).
+- Shoulders, hips and elbows: the first joint swings about X (positive = forward), then `_out` / `_sway` swings about Y. For a limb direction d in the parent's frame: out = asin(d.x), swing = atan2(-d.y, -d.z). Knees swing the other way.
+- There are always two solutions, (a, b) and (a+180, 180-b). Pick the one nearest the last frame, and damp the swing when the limb is almost straight out sideways, or it will flip.
+- The `bolt` shoulders, elbows, hips and knees have one axis only. Its neck only turns; the `wood` neck only nods and tilts.
+- Real limits stop the `wood` arms at about 85-90 degrees, so arms overhead need a mode that ignores limits.
+- `stand.*` bodies are the wood robot's stand. Leave them out when it moves freely.
+
+## Suggested design
+- Tracking: MediaPipe Pose Landmarker (`@mediapipe/tasks-vision`, pin a version), VIDEO mode, GPU with a CPU fallback. Use `worldLandmarks` (meters, hip-centered); map to robot axes as X = x (or -x when mirrored), Y = z, Z = -y. Check the signs on a real person.
+- Pipeline: landmarks -> One Euro filter -> torso frame from shoulders and hips -> limb directions -> joint angles -> plant the lowest point on the floor. Relax limbs whose visibility is low, so upper-body-only views work.
+- Sources: live camera, a video file, and built-in demo moves that go through the same pipeline, so it works and can be tested with no camera.
+- Controls: choose one or more figures, mirror on/off, real joint limits vs free, smoothing, small camera preview with the skeleton drawn on it, full screen (exit button in the lower left), record to video.
+- Later: more figures (artist's mannequin, metal robot), load your own rigged GLB, two people driving two figures.
+- Realism: environment lighting, soft shadows, wood grain and charred edges.
+
+## Hosting
+- GitHub Pages, plain static files with relative paths. Camera access needs HTTPS, which Pages has. Main phone: iPhone 14 Pro Max in Safari, so request the camera from a tap.
+- On the first deploy, give the owner this link to turn Pages on: https://github.com/markplaga/Animation-models-skeleton-tracking/settings/pages
+- Camera video should stay on the device.
