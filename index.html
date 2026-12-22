@@ -3,8 +3,8 @@
 <title>Copycat robots</title>
 <meta name="description" content="Robots that copy how you move, live from your camera.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- The page may only connect to its own site, so camera pictures and usage data cannot be sent anywhere. -->
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<!-- The page may only connect to its own site and the owner's relay (body points from extra cameras), so usage data cannot be sent anywhere. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data: wss://marktheartist-rubens-tube-relay.hf.space wss://marktheartist-boxsmith-relay.hf.space">
 <meta name="theme-color" content="#7d2f2b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,6 +27,7 @@
   <fieldset><legend>Movement</legend><div class="pick" id="limits"><button data-v="real">Real joint limits</button><button data-v="free">Free</button></div></fieldset>
   <label class="row"><span>Mirror me</span><input type="checkbox" role="switch" id="mirror"></label>
   <label class="row slide"><span>Smoothing</span><input type="range" id="smooth" min="0" max="100" step="5"><output id="smoothv"></output></label>
+  <div class="row"><span>Extra cameras<br><small id="extra">See you from more sides</small></span><button class="btn" id="cams">Add</button></div>
   <div class="row"><span>Stand straight, then<br>set upright</span><button class="btn" id="level">Set upright</button></div>
 </section>
 
@@ -38,6 +39,15 @@
   <button id="full" class="btn icon" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </footer>
 <button id="exit" class="btn" hidden>Exit full screen</button>
+<dialog id="pair" aria-labelledby="pairh">
+  <h2 id="pairh">Extra cameras</h2>
+  <p>Scan this with another phone, tablet or computer. Stand it about a quarter turn to your side, where it sees your whole body.</p>
+  <canvas id="qr" role="img" aria-label="QR code that opens the extra camera page"></canvas>
+  <p>Or open <b id="where"></b> and type <b id="paircode"></b></p>
+  <p id="linkstate" role="status"></p>
+  <ul id="camlist"></ul>
+  <button class="btn light" id="paired">Done</button>
+</dialog>
 <input type="file" id="file" accept="video/*" hidden>
 <video id="video" playsinline muted></video>
 <script type="module" src="src/app.js"></script>
