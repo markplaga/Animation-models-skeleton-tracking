@@ -9,6 +9,9 @@ The first version is built (see "The app"). Items under "Suggested design" that 
 - `src/pose.js`: all pose math, no dependencies. `src/human.js`: demo performer that emits MediaPipe-style landmarks. `src/figure.js`: robot loader, floor planting. `src/stage.js`: scene and camera. `src/tracker.js`: MediaPipe. `src/app.js`: sources and controls.
 - `vendor/` holds three.js 0.160.1, tasks-vision 1.2.3 with its wasm, the full pose model and the fonts, so nothing loads from other sites. MediaPipe tries to send usage metrics to Google; the `connect-src` rule in `index.html` blocks that. Keep it.
 - The tracker reads upright people as leaning about 8-10 degrees toward the camera and faces as sloping 16 degrees; `CAMERA_LEAN` and `FACE_SLOPE` correct this (measured on two photos only).
+- The `wood` robot's wrists and ankles are not in the owner's original CAD. `tools/add_wrists_ankles.py` made them from his own sheet outlines and hinge (`check` reports collisions). `reference/robot-dance.html` still has the robot without them.
+  - `wrist` / `ankle` swing about X (positive = hand forward, toes up), then `wrist_sway` / `ankle_sway` about Y. Limits: wrist 60 and 25 degrees, ankle 40 and 20.
+  - Foot roll and forearm twist cannot be tracked: a foot on the ground stays level, a lifted one follows the shin.
 - `?cpu` in the address forces tracking on the processor.
 - Not built yet: recording to video, extra figures, two people, jumps (the lowest point always stays on the floor).
 

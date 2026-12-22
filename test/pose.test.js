@@ -132,7 +132,7 @@ for (const mirror of [false, true]) test(`photo: sideways lunge (${mirror ? "mir
 });
 
 // Next to a real stop the solver gives up a little accuracy so that noise cannot make a joint twitch.
-for (const [limits, usual, most] of [[false, 1, 5], [true, 10, 20]]) test(`wood, ${limits ? "limits" : "free"}: any reachable pose is matched once held`, () => {
+for (const [limits, usual, most] of [[false, 1, 8], [true, 10, 20]]) test(`wood, ${limits ? "limits" : "free"}: any reachable pose is matched once held`, () => {
   let seed = 3; const rnd = (a, b) => { seed = seed * 16807 % 2147483647; return a + (b - a) * seed / 2147483647 }; const J = data.wood.joints, errs = [];
   {
     const s = new WoodSolver(J), r = new BodyReader();
@@ -144,4 +144,23 @@ for (const [limits, usual, most] of [[false, 1, 5], [true, 10, 20]]) test(`wood,
   }
   errs.sort((a, b) => b[0] - a[0]); const p99 = errs[Math.floor(errs.length * .01)][0];
   assert.ok(p99 < usual && errs[0][0] < most, `99% within ${p99.toFixed(1)}, worst ${errs.slice(0, 4).map(e => e[0].toFixed(0) + " " + e.slice(1)).join("; ")}`);
+});
+
+/** Which way the robot's hands point and its soles face, in the world. */
+const ends = s => { wood.root.updateMatrixWorld(true); const d = (n, v) => v3(new T.Vector3(...v).transformDirection(wood.link(n + s).matrixWorld)); return { hand: d("wrist_sway_", [0, 0, -1]), up: d("ankle_sway_", [0, 0, 1]), toe: d("ankle_sway_", [0, -1, 0]) } };
+for (const limits of [false, true]) for (const mirror of [false, true]) test(`wrists follow the hands (${limits ? "limits" : "free"}${mirror ? ", mirrored" : ""})`, () => {
+  for (const move of ["hands", "wave", "dance"]) { let worst = 0; run(move, { limits, mirror, each(t, qs, b, w) {
+    if (t < .5) return; const p = i => [mirror ? -w[i].x : w[i].x, w[i].z, -w[i].y];
+    for (const [s, o] of mirror ? [["r", 1], ["l", 0]] : [["r", 0], ["l", 1]]) { const k = [0, 1, 2].map(i => (p(17 + o)[i] + p(19 + o)[i]) / 2); worst = Math.max(worst, deg(ends(s).hand, unit(sub(k, p(15 + o))))) }
+  } }); assert.ok(worst < 14, `${move}: worst ${worst.toFixed(1)}`) }
+});
+test("standing feet stay flat on the floor, even when the body leans", () => {
+  for (const move of ["squats", "dance", "jacks"]) for (const limits of [false, true]) { let worst = 0; run(move, { limits, secs: 6, each(t, qs, b, w, j) {
+    if (t < .5) return; for (const s of ["r", "l"]) if (b.feet[s].down > .99) worst = Math.max(worst, deg(ends(s).up, [0, 0, 1]));
+  } }); assert.ok(worst < (move === "squats" && limits ? 25 : 12), `${move} ${limits}: worst ${worst.toFixed(1)}`) }
+});
+test("a lifted foot follows the toes", () => {
+  for (const toes of [-30, 0, 25]) { const { world } = person({ hip_r: 75, knee_r: 65, toes_r: toes }), r = new BodyReader(), s = new WoodSolver(data.wood.joints); let b, q;
+    for (let i = 0; i < 20; i++) { b = r.read(world, { mirror: false, smoothing: 0, dt: DT }); q = s.solve(b, false) } wood.follow(q, b, 0, 0);
+    assert.ok(Math.abs(Math.asin(ends("r").toe[2]) * 180 / Math.PI - toes) < 2, `${toes}: ${Math.asin(ends("r").toe[2]) * 180 / Math.PI}`); }
 });

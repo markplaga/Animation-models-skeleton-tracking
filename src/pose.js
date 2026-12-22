@@ -38,12 +38,13 @@ export class OneEuro {
 }
 
 // ---- landmarks -> body: which way the torso, head and each limb segment point
-const LEFT = { ear: 7, eye: 2, mouth: 9, shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27 };
-const RIGHT = { ear: 8, eye: 5, mouth: 10, shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28 };
+const LEFT = { ear: 7, eye: 2, mouth: 9, shoulder: 11, elbow: 13, wrist: 15, pinky: 17, index: 19, heel: 29, toe: 31, hip: 23, knee: 25, ankle: 27 };
+const RIGHT = { ear: 8, eye: 5, mouth: 10, shoulder: 12, elbow: 14, wrist: 16, pinky: 18, index: 20, heel: 30, toe: 32, hip: 24, knee: 26, ankle: 28 };
 
 // The tracker's own habits, measured on photos of upright people: eyes sit in front of the mouth, and
 // the whole body leans toward the camera. "Set upright" replaces both with the real person's values.
-export const FACE_SLOPE = -.29, CAMERA_LEAN = -.15;
+// Flat feet read as toes about 22 degrees down, because the heel point sits above the sole.
+export const FACE_SLOPE = -.29, CAMERA_LEAN = -.15, FOOT_SLOPE = -22;
 
 export class BodyReader {
   constructor() { this.filter = new OneEuro(); this.w = {}; this.clearLevel(); this.last = null }
@@ -56,7 +57,7 @@ export class BodyReader {
   clearLevel(lean = 0) { this.pitch = lean; this.nod = FACE_SLOPE }
   /**
    * world: 33 landmarks {x,y,z,visibility} in meters, hip-centered, as MediaPipe gives them, or null.
-   * Returns { x, y, z (torso axes), seen, limbs: {arm_r:{u,f,wu,wf}, ...}, head: {up, yaw, w} }.
+   * Returns { x, y, z (torso axes), seen, limbs: {arm_r:{u,f,wu,wf}, ...}, hands, feet, head: {up, yaw, w} }.
    */
   read(world, { mirror = true, smoothing = .35, dt = 1 / 30 } = {}) {
     const fade = (k, to) => { const w = this.w[k] ?? 0, d = dt * 5; return this.w[k] = w + clamp(to - w, -d, d) };
@@ -64,6 +65,7 @@ export class BodyReader {
       const b = this.last; if (!b) return null;
       b.seen = fade("seen", 0); b.wl = fade("legs", 0); b.head.w = fade("head", 0);
       for (const [k, l] of Object.entries(b.limbs)) { l.wu = fade(k + "u", 0); l.wf = fade(k + "f", 0) }
+      for (const s of ["r", "l"]) { b.hands[s].w = fade("hand_" + s, 0); b.feet[s].w = fade("foot_" + s, 0) }
       this.filter.reset(); return b;
     }
     const flat = []; for (const p of world) flat.push(p.x, p.y, p.z);
@@ -92,6 +94,19 @@ export class BodyReader {
       };
       seg("arm_" + k, m.shoulder, m.elbow, m.wrist, 1); seg("leg_" + k, m.hip, m.knee, m.ankle, 1);
     }
+    // Hands point from the wrist to the knuckles. Feet point from heel to toe.
+    // Both are short, so the same tracking noise swings them further: steady them a second time.
+    const calm = smoothing > 0 ? 1 - Math.exp(-dt / (.22 * smoothing)) : 1, ease = (d, was) => d && was ? unit(add(was, mul(sub(d, was), calm))) : d;
+    const hands = {}, feet = {}, floor = Math.min(P(r.ankle)[2], P(l.ankle)[2]);
+    for (const k of ["r", "l"]) {
+      const m = side[k], hand = unit(sub(mid(P(m.pinky), P(m.index)), P(m.wrist)));
+      hands[k] = { d: ease(local(hand), old?.hands[k].d) ?? old?.hands[k].d ?? [0, 0, -1], w: fade("hand_" + k, vis(m.elbow, m.wrist, m.pinky, m.index)) };
+      const foot = sub(P(m.toe), P(m.heel)), flat = Math.hypot(foot[0], foot[1]), down = 1 - step(P(m.ankle)[2] - floor, .06, .22);
+      // The tracker is unsure about feet, so a foot that is on the ground and nearly level counts as level.
+      let toes = Math.atan2(foot[2], flat) * DEG - FOOT_SLOPE; toes *= lerp(1, step(Math.abs(toes), 12, 34), down);
+      const a = clamp(toes, -80, 80) * RAD, d = flat > 1e-3 ? [foot[0] / flat * Math.cos(a), foot[1] / flat * Math.cos(a), Math.sin(a)] : null;
+      feet[k] = { d: ease(local(d), old?.feet[k].d) ?? old?.feet[k].d ?? local([0, -1, 0]), down, w: fade("foot_" + k, vis(m.knee, m.ankle, m.heel, m.toe)) };
+    }
     const hx = local(unit(add(sub(P(r.ear), P(l.ear)), sub(P(r.eye), P(l.eye))))) ?? [1, 0, 0];
     const face = local(sub(mid(P(r.eye), P(l.eye)), mid(P(r.mouth), P(l.mouth))));
     let up = unit(sub(face, mul(hx, dot(face, hx)))) ?? [0, 0, 1];
@@ -101,14 +116,14 @@ export class BodyReader {
     // In profile the far eye and ear are guesses, and the guess looks like a tilt: trust it less as the head turns.
     const yaw = Math.atan2(hx[1], hx[0]) * DEG; up = unit([up[0] * (1 - .85 * step(Math.abs(yaw), 12, 40)), up[1], up[2]]) ?? up;
     const head = { up, yaw, w: fade("head", vis(0, r.eye, l.eye)) };
-    return this.last = { x, y, z, rawUp, rawNod, seen, wl: hips, limbs, head };
+    return this.last = { x, y, z, rawUp, rawNod, seen, wl: hips, limbs, hands, feet, head };
   }
 }
 
 // ---- limb solver for two-way joints (swing about X, then sideways about Y; twice per limb)
 // Swing is positive forward for shoulders, elbows and hips. Knees (k = -1) are positive backward.
 const seg = (a, b, k) => [Math.sin(b), -k * Math.sin(a) * Math.cos(b), -Math.cos(a) * Math.cos(b)];
-const turn = (v, a, b, k) => { // the frame after swing a and sway b
+export const turn = (v, a, b, k) => { // the frame after swing a and sway b
   const cb = Math.cos(b), sb = Math.sin(b), x = v[0] * cb - v[2] * sb, z = v[0] * sb + v[2] * cb, c = Math.cos(a), s = -k * Math.sin(a);
   return [x, v[1] * c - z * s, v[1] * s + z * c];
 };
@@ -178,6 +193,8 @@ function solve4(A, g) {
 const LIMBS = { arm_r: ["r", ["shoulder", "shoulder_out", "elbow", "elbow_sway"], 1, [0, 8, 12, 0]], arm_l: ["l", ["shoulder", "shoulder_out", "elbow", "elbow_sway"], 1, [0, -8, 12, 0]],
   leg_r: ["r", ["hip", "hip_out", "knee", "knee_sway"], -1, [0, 0, 0, 0]], leg_l: ["l", ["hip", "hip_out", "knee", "knee_sway"], -1, [0, 0, 0, 0]] };
 
+// Without real limits, wrists and ankles still stop where a person's would: past that is only tracking noise.
+const ENDS = { wrist: [85, 55], ankle: [60, 45] };
 /** The robot with two-way joints. */
 export class WoodSolver {
   constructor(joints) { this.J = joints; this.prev = {}; for (const k in LIMBS) this.prev[k] = LIMBS[k][3].map(a => a * RAD) }
@@ -190,6 +207,21 @@ export class WoodSolver {
       const out = got.map((a, i) => { const w = i < 2 ? l.wu : l.wf, d = a * DEG, r = wrap(rest[i], d); return clamp(r + (d - r) * w, ...lim(id[i])) });
       if (l.wu < .05) this.prev[k] = out.map(a => a * RAD);
       id.forEach((n, i) => q[n] = out[i]);
+    }
+    for (const s of ["r", "l"]) {
+      const at = (n, a, b, k, sway) => { // near straight sideways the swing means nothing, so let it go
+        const j = n + "_" + s, c = n + "_sway_" + s, [ea, eb] = ENDS[n]; a *= step(k, .1, .4);
+        q[j] = clamp(a, ...(limits ? J[j].limit : [-ea, ea])); q[c] = clamp(b, ...(limits ? J[c].limit : [-eb, eb]));
+      };
+      const into = (v, up, lo, k) => unturn(unturn(v, q[up + s] * RAD, q[up + "out_" + s] * RAD, 1), q[lo + s] * RAD, q[lo + "sway_" + s] * RAD, k);
+      const h = body.hands[s], d = into(h.d, "shoulder_", "elbow_", 1), [a, b] = angles(d, 1);
+      at("wrist", a * DEG * h.w, b * DEG * h.w, Math.hypot(d[1], d[2]));
+      // The sole follows the toes. Its sideways roll cannot be seen: level on the ground, in line with the shin in the air.
+      const t = body.feet[s], level = unit([body.x[2] * body.seen, body.y[2] * body.seen, lerp(1, body.z[2], body.seen)]) ?? [0, 0, 1];
+      const shin = turn(turn([0, 0, 1], q["knee_" + s] * RAD, q["knee_sway_" + s] * RAD, -1), q["hip_" + s] * RAD, q["hip_out_" + s] * RAD, 1);
+      const ref = add(mul(shin, 1 - t.down), mul(level, t.down)), sole = unit(sub(ref, mul(t.d, dot(ref, t.d)))) ?? level;
+      const n = into(unit(add(mul(level, 1 - t.w), mul(sole, t.w))) ?? level, "hip_", "knee_", -1);
+      at("ankle", Math.atan2(n[1], n[2]) * DEG, Math.asin(clamp(-n[0], -1, 1)) * DEG, Math.hypot(n[1], n[2]));
     }
     const { up, w } = body.head;
     q.neck_tilt = clamp(Math.asin(clamp(-up[0], -1, 1)) * DEG * w, ...lim("neck_tilt"));
