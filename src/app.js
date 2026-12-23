@@ -3,6 +3,7 @@ import { person, MOVES, GREETINGS } from "./human.js";
 import { loadFigure } from "./figure.js";
 import { LifeSolver, makeLife } from "./life.js";
 import { CurvySolver } from "./curvy.js";
+import { loadDancer } from "./dancer.js";
 import { makeStage } from "./stage.js";
 import { blink } from "./looks.js";
 import { Fusion } from "./fuse.js";
@@ -98,7 +99,7 @@ function advance(dt) {
   // Keep the last pose through a short dropout, then relax to standing.
   seen = found ?? (now - lastFound > 500 ? null : seen); return !!found || now - lastFound > 500;
 }
-const active = () => set.who;
+const active = () => set.who.filter(n => figures[n]);
 
 // ---- manners: they say hello, react to a tap, and keep themselves busy when nobody is there
 const LINES = { hello: ["Hi there!", "Hello, you!", "Hey! Good to see you."], cheer: ["Woo-hoo!", "Let's dance!", "Yay!"], bow: ["At your service.", "Why, thank you."] };
@@ -152,12 +153,25 @@ function preview() {
 
 // ---- controls
 // Where they stand, and how wide the view must be. Staggered front to back so that stretched arms pass each other.
-const ALL = ["life", "curvy", "wood", "bolt"], TALL = { life: 352, curvy: 530, wood: 392, bolt: 392 }; // everyone, and how high their speech bubbles float
+const ALL = ["dancer", "life", "curvy", "wood", "bolt"], TALL = { dancer: 362, life: 352, curvy: 530, wood: 392, bolt: 392 }; // everyone, and how high their speech bubbles float
 const SPOTS = { life: [390, { life: [0, 0] }], wood: [390, { wood: [0, 0] }], bolt: [390, { bolt: [0, 0] }], "wood,bolt": [640, { wood: [128, 0], bolt: [-190, 0] }],
   "life,wood": [660, { life: [-140, -70], wood: [140, 70] }], "life,bolt": [620, { life: [118, 0], bolt: [-185, 0] }], "life,wood,bolt": [740, { life: [-5, -150], wood: [185, 70], bolt: [-195, 70] }],
   curvy: [500, { curvy: [0, 0] }], "life,curvy": [700, { curvy: [-115, 70], life: [165, -70] }], "curvy,wood": [760, { curvy: [-145, 70], wood: [180, -60] }], "curvy,bolt": [760, { curvy: [145, 70], bolt: [-190, -60] }],
   "life,curvy,wood": [860, { curvy: [-20, 120], life: [-215, -60], wood: [225, -40] }], "life,curvy,bolt": [860, { curvy: [20, 120], life: [205, -60], bolt: [-235, -40] }], "curvy,wood,bolt": [900, { curvy: [0, 120], wood: [240, -50], bolt: [-245, -50] }],
   "life,curvy,wood,bolt": [940, { curvy: [-80, 100], life: [70, -140], wood: [285, 0], bolt: [-290, -30] }] };
+/** Where everyone stands. The dancer goes to the left of whoever is with her, and in front of the candle. */
+function placed(who) {
+  const rest = ALL.filter(n => n !== "dancer" && who.includes(n)), base = rest.length ? SPOTS[rest.join()] : null; if (!who.includes("dancer")) return base; if (!base) return [390, { dancer: [0, 0] }];
+  const [wide, spots] = base; return [wide + 290, { dancer: [-wide / 2, wide < 500 ? -40 : -190], ...Object.fromEntries(Object.entries(spots).map(([n, [x, y]]) => [n, [x + 145, y]])) }];
+}
+let coming = null;
+/** The dancer is a 13 MB file, so she is only fetched when picked. */
+function fetchDancer() {
+  if (figures.dancer || coming) return; say("Getting the dancer…");
+  coming = Promise.all([import("../vendor/three/three.module.min.js"), import("../vendor/three/GLTFLoader.js")]).then(([T, { GLTFLoader }]) => loadDancer({ T, GLTFLoader, url: new URL("../data/dancer.glb", import.meta.url).href, height: 340 }))
+    .then(fig => { stage.scene.add(fig.root); figures.dancer = { fig, solver: new LifeSolver(), q: null }; say(""); show() })
+    .catch(e => { console.error(e); coming = null; set.who = set.who.filter(n => n !== "dancer"); if (!set.who.length) set.who = ["life"]; show(); say("The dancer did not load. Check your connection and pick her again.", 6) });
+}
 const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === v) };
 function show() {
   dirty = true;
@@ -165,9 +179,10 @@ function show() {
   $("mirror").checked = set.mirror; $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
   $("move").hidden = set.source !== "demo"; $("sound").hidden = set.source !== "video"; $("sound").setAttribute("aria-pressed", set.sound && !refused); $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   if (figures.wood) {
-    const [wide, spots] = SPOTS[ALL.filter(n => set.who.includes(n)).join()]; stage.view.width = wide; stage.view.tall = set.who.includes("curvy") ? 530 : 400; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
+    if (set.who.includes("dancer")) fetchDancer(); const [wide, spots] = placed(set.who); stage.view.width = wide; stage.view.tall = set.who.includes("curvy") ? 530 : 400; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
     for (const n in figures) { const f = figures[n].fig, at = spots[n]; f.root.visible = !!at; if (at) [f.x, f.y] = at }
   }
+  figures.dancer?.fig.dim(set.place === "stage" ? .66 : 1);
   const key = set.place + set.photo; if (stage && key !== show.key) {
     show.key = key; if (set.place !== "stage" && !show.room) say("Setting up the living room…");
     stage.live(set.place, set.photo).then(() => { if (set.place !== "stage" && !show.room) { show.room = true; say("") } }).catch(e => { console.error(e); if (set.place === "stage") return; set.place = "stage"; show(); say("The living room did not load. Check your connection and pick it again.", 6) });

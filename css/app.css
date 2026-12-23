@@ -24,6 +24,8 @@ select.btn{-webkit-appearance:none;appearance:none;padding-right:36px;background
 .light{background:var(--ink);color:var(--on)}
 .pick{display:flex;padding:4px}
 .pick button{border:0;background:none;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;flex:1 1 auto;white-space:nowrap}
+#who{flex-wrap:wrap;border-radius:26px}
+#who button{padding:0 7px}
 .pick button[aria-pressed=true]{background:var(--gold);color:var(--on)}
 #dock{position:fixed;left:var(--l);right:var(--r);bottom:var(--b);display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 #msg{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--dock,120px) + 14px);margin:0;padding:10px 18px;border-radius:18px;background:var(--ink);color:var(--on);text-align:center;width:max-content;max-width:min(440px,calc(100vw - 28px));pointer-events:none;text-wrap:balance}
