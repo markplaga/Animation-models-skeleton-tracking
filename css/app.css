@@ -43,7 +43,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #video{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none}
 .immersive header,.immersive #dock,.immersive #panel,.immersive #look{display:none!important}
 .immersive #msg{bottom:calc(var(--b) + 62px)}
-@media(max-width:560px){#panel{max-height:46dvh}#source{flex:1 0 100%}#dock .btn:not(.icon){flex:1 1 auto}#dock select{width:0;flex:2.4 1 0!important;padding-left:16px}.panel-open #peek{visibility:hidden}}
+@media(max-width:560px){#panel{max-height:46dvh}#source{flex:1 0 100%}#dock .btn:not(.icon){flex:1 1 auto}#dock select{width:0;flex:2.9 1 0!important;padding-left:16px}.panel-open #peek{visibility:hidden}}
 @media(max-height:480px){#dock{flex-wrap:nowrap}#preview{height:92px}#panel{top:var(--t);max-height:none}}
 @media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}}
 small{font-weight:500;opacity:.85}

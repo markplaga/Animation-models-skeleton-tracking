@@ -14,12 +14,14 @@ export function loadFigure(r) {
   const list = Object.values(links).map(l => {
     const pos = [], color = [], sheet = [], idx = [];
     l.b.forEach((b, n) => {
-      const p = P[b.part], wood = p.c === "#e6cd9f" ? 1 : 0; m.set(...b.m.flat(), 0, 0, 0, 1); col.set(p.c);
-      for (const [from, to, c] of [[0, p.face * 3, col], [p.face * 3, p.i.length, side]]) {
-        if (from === to) continue; const map = new Map();
+      const p = P[b.part], wood = p.c === "#e6cd9f" ? 1 : 0; m.set(...b.m.flat(), 0, 0, 0, 1); let end = 0;
+      // `paint` lists [triangles, color, kind]; without it a part has painted faces and charred edges.
+      const groups = p.paint ?? [[p.face, p.c, wood], [p.i.length / 3 - p.face, null, -1]];
+      for (const [count, tone, kind] of groups) {
+        const from = end, to = end += count * 3; if (from === to) continue; const map = new Map(), c = tone ? col.set(tone) : side;
         for (let k = from; k < to; k++) {
           let e = map.get(p.i[k]);
-          if (e === undefined) { e = pos.length / 3; map.set(p.i[k], e); const a = p.i[k] * 3; v.set(p.v[a] / 50, p.v[a + 1] / 50, p.v[a + 2] / 50); sheet.push(v.x + n * 13, v.y, v.z, c === col ? wood : -1); v.applyMatrix4(m); pos.push(v.x, v.y, v.z); color.push(c.r, c.g, c.b) }
+          if (e === undefined) { e = pos.length / 3; map.set(p.i[k], e); const a = p.i[k] * 3; v.set(p.v[a] / 50, p.v[a + 1] / 50, p.v[a + 2] / 50); sheet.push(v.x + n * 13, v.y, v.z, kind); v.applyMatrix4(m); pos.push(v.x, v.y, v.z); color.push(c.r, c.g, c.b) }
           idx.push(e);
         }
       }
@@ -29,7 +31,7 @@ export function loadFigure(r) {
     return { o, j: l.j, tips: outermost(pos) };
   });
   const J = Object.fromEntries(Object.entries(r.joints).map(([k, j]) => [k, { ax: V(...j.axis), to: new T.Matrix4().makeTranslation(...j.at), fro: new T.Matrix4().makeTranslation(...j.at.map(x => -x)) }]));
-  const hip = V(0, 0, r.joints.hip_r.at[2]), spin = new T.Matrix4(), look = new T.Matrix4(), want = new T.Quaternion(), upright = new T.Quaternion(), shown = {}, p = V();
+  const hip = V(0, 0, r.hip ?? r.joints.hip_r.at[2]), spin = new T.Matrix4(), look = new T.Matrix4(), want = new T.Quaternion(), upright = new T.Quaternion(), shown = {}, p = V();
 
   const fig = {
     root, joints: r.joints, links: list, shown, x: 0, y: 0, z: 0,

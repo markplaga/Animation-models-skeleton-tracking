@@ -62,16 +62,16 @@ export function makeStage(canvas) {
   const flat = V(0, 0, 0), project = (x, y, z) => { flat.set(x, y, z).project(cam); return [(flat.x + 1) / 2 * W, (1 - flat.y) / 2 * H] };
 
   // camera: fits the figures into the space the controls leave free
-  const look = { a: 0, e: 0, z: 1 }, view = { width: 320, top: 60, bottom: 60, right: 0, front: 0, moved: () => {}, tapped: () => {} };
-  let W = 0, H = 0, wide = 320;
+  const look = { a: 0, e: 0, z: 1 }, view = { width: 320, tall: 400, top: 60, bottom: 60, right: 0, front: 0, moved: () => {}, tapped: () => {} };
+  let W = 0, H = 0, wide = 320, tall = 400;
   let slow = 0, sharp = Math.min(devicePixelRatio, 2);
   function render(dt) {
     // If the device cannot keep up, draw a little less finely.
     slow = dt > .038 && dt <= .1 ? slow + 1 : Math.max(0, slow - 2); if (slow > 70 && sharp > 1.25) { sharp = Math.max(1.25, sharp - .35); gl.setPixelRatio(sharp); W = slow = 0 }
     const w = innerWidth, h = innerHeight; if (w !== W || h !== H) { W = w; H = h; gl.setSize(w, h, false) }
-    wide += (view.width - wide) * (dt ? 1 - Math.exp(-dt * 5) : 1);
-    const useW = Math.max(120, w - view.right), useH = Math.max(h * .35, h - view.top - view.bottom), tan = Math.tan(cam.fov / 2 * rad), tall = 400;
-    const d = (Math.max(tall / 2 / tan * h / useH, wide / 2 / tan * h / useW) + 90 + view.front) * look.z, az = -9 * rad + look.a, el = lift * rad + look.e, m = V(0, 0, 176);
+    { const k = dt ? 1 - Math.exp(-dt * 5) : 1; wide += (view.width - wide) * k; tall += (view.tall - tall) * k }
+    const useW = Math.max(120, w - view.right), useH = Math.max(h * .35, h - view.top - view.bottom), tan = Math.tan(cam.fov / 2 * rad);
+    const d = (Math.max(tall / 2 / tan * h / useH, wide / 2 / tan * h / useW) + 90 + view.front) * look.z, az = -9 * rad + look.a, el = lift * rad + look.e, m = V(0, 0, tall * .44);
     cam.position.set(m.x + Math.sin(az) * Math.cos(el) * d, m.y - Math.cos(az) * Math.cos(el) * d, m.z + Math.sin(el) * d); cam.lookAt(m);
     cam.aspect = w / h; cam.setViewOffset(w, h, view.right / 2, (view.bottom - view.top) / 2, w, h); cam.updateProjectionMatrix();
     ring.scale.setScalar(Math.max(1500, d * 1.45)); ring.position.z = -66; gl.render(scene, cam);

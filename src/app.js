@@ -2,6 +2,7 @@ import { BodyReader, CAMERA_LEAN, WoodSolver, BoltSolver } from "./pose.js";
 import { person, MOVES, GREETINGS } from "./human.js";
 import { loadFigure } from "./figure.js";
 import { LifeSolver, makeLife } from "./life.js";
+import { CurvySolver } from "./curvy.js";
 import { makeStage } from "./stage.js";
 import { blink } from "./looks.js";
 import { Fusion } from "./fuse.js";
@@ -120,9 +121,9 @@ function manners(dt, limits) {
     f.b = a.r.read(person(g.at(a.t)).world, { mirror: false, smoothing: .1, dt: dt || 1 / 60 }); if (f.b) f.aq = f.solver.solve(f.b, limits); f.fig.z = g.lift?.(a.t) ?? 0; f.bubble.classList.add("on");
   }
 }
-function bubbles() { for (const n in figures) { const f = figures[n]; if (!f.act) continue; const [x, y] = stage.project(f.fig.x, f.fig.y, (n === "life" ? 352 : 392) + f.fig.z), w = f.bubble.offsetWidth / 2; f.bubble.style.transform = `translate(${Math.max(w + 8, Math.min(innerWidth - w - 8, x)) - w}px,${Math.max(8, y - f.bubble.offsetHeight - 12)}px)` } }
+function bubbles() { for (const n in figures) { const f = figures[n]; if (!f.act) continue; const [x, y] = stage.project(f.fig.x, f.fig.y, TALL[n] + f.fig.z), w = f.bubble.offsetWidth / 2; f.bubble.style.transform = `translate(${Math.max(w + 8, Math.min(innerWidth - w - 8, x)) - w}px,${Math.max(8, y - f.bubble.offsetHeight - 12)}px)` } }
 function tap(x, y) {
-  let best = null, near = 1; for (const n of active()) { const { fig } = figures[n], [ax, ay] = stage.project(fig.x, fig.y, 20), [bx, by] = stage.project(fig.x, fig.y, 370), h = Math.hypot(bx - ax, by - ay), u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (h * h))), d = Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay)) / (h * .26); if (d < near) { near = d; best = n } }
+  let best = null, near = 1; for (const n of active()) { const { fig } = figures[n], [ax, ay] = stage.project(fig.x, fig.y, 20), [bx, by] = stage.project(fig.x, fig.y, TALL[n] - 22), h = Math.hypot(bx - ax, by - ay), u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (h * h))), d = Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay)) / (h * .26); if (d < near) { near = d; best = n } }
   if (best && !figures[best].act) greet(best, ["hello", "cheer", "bow"][tapped++ % 3]);
 }
 function move(dt) {
@@ -151,8 +152,12 @@ function preview() {
 
 // ---- controls
 // Where they stand, and how wide the view must be. Staggered front to back so that stretched arms pass each other.
+const ALL = ["life", "curvy", "wood", "bolt"], TALL = { life: 352, curvy: 530, wood: 392, bolt: 392 }; // everyone, and how high their speech bubbles float
 const SPOTS = { life: [390, { life: [0, 0] }], wood: [390, { wood: [0, 0] }], bolt: [390, { bolt: [0, 0] }], "wood,bolt": [640, { wood: [128, 0], bolt: [-190, 0] }],
-  "life,wood": [660, { life: [-140, -70], wood: [140, 70] }], "life,bolt": [620, { life: [118, 0], bolt: [-185, 0] }], "life,wood,bolt": [740, { life: [-5, -150], wood: [185, 70], bolt: [-195, 70] }] };
+  "life,wood": [660, { life: [-140, -70], wood: [140, 70] }], "life,bolt": [620, { life: [118, 0], bolt: [-185, 0] }], "life,wood,bolt": [740, { life: [-5, -150], wood: [185, 70], bolt: [-195, 70] }],
+  curvy: [500, { curvy: [0, 0] }], "life,curvy": [700, { curvy: [-115, 70], life: [165, -70] }], "curvy,wood": [760, { curvy: [-145, 70], wood: [180, -60] }], "curvy,bolt": [760, { curvy: [145, 70], bolt: [-190, -60] }],
+  "life,curvy,wood": [860, { curvy: [-20, 120], life: [-215, -60], wood: [225, -40] }], "life,curvy,bolt": [860, { curvy: [20, 120], life: [205, -60], bolt: [-235, -40] }], "curvy,wood,bolt": [900, { curvy: [0, 120], wood: [240, -50], bolt: [-245, -50] }],
+  "life,curvy,wood,bolt": [940, { curvy: [-80, 100], life: [70, -140], wood: [285, 0], bolt: [-290, -30] }] };
 const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === v) };
 function show() {
   dirty = true;
@@ -160,7 +165,7 @@ function show() {
   $("mirror").checked = set.mirror; $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
   $("move").hidden = set.source !== "demo"; $("sound").hidden = set.source !== "video"; $("sound").setAttribute("aria-pressed", set.sound && !refused); $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   if (figures.wood) {
-    const [wide, spots] = SPOTS[["life", "wood", "bolt"].filter(n => set.who.includes(n)).join()]; stage.view.width = wide; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
+    const [wide, spots] = SPOTS[ALL.filter(n => set.who.includes(n)).join()]; stage.view.width = wide; stage.view.tall = set.who.includes("curvy") ? 530 : 400; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
     for (const n in figures) { const f = figures[n].fig, at = spots[n]; f.root.visible = !!at; if (at) [f.x, f.y] = at }
   }
   const key = set.place + set.photo; if (stage && key !== show.key) {
@@ -249,12 +254,12 @@ function frame(now) {
 }
 try {
   const get = f => fetch(new URL(f, import.meta.url)).then(r => { if (!r.ok) throw new Error(f); return r.json() });
-  const [robots, moves] = await Promise.all([get("../data/robots.json"), get("../data/dance.json")]); dance = moves;
+  const [robots, curvy, moves] = await Promise.all([get("../data/robots.json"), get("../data/curvy.json"), get("../data/dance.json")]); robots.curvy = curvy; dance = moves;
   try { const s = JSON.parse(localStorage.getItem("copycat2") ?? "{}"); for (const k in set) if (typeof s[k] === typeof set[k]) set[k] = s[k] } catch { /* start fresh */ }
-  if (!MOVES[set.move]) set.move = "home"; if (!["table", "desk", "stage"].includes(set.place)) set.place = "table"; set.who = Array.isArray(set.who) ? ["life", "wood", "bolt"].filter(n => set.who.includes(n)) : []; if (!set.who.length) set.who = ["life"];
+  if (!MOVES[set.move]) set.move = "home"; if (!["table", "desk", "stage"].includes(set.place)) set.place = "table"; set.who = Array.isArray(set.who) ? ALL.filter(n => set.who.includes(n)) : []; if (!set.who.length) set.who = ["life"];
   for (const [k, m] of Object.entries(MOVES)) $("move").add(new Option(m.name, k));
   stage = makeStage($("stage")); stage.view.moved = () => { $("look").hidden = false }; stage.view.tapped = tap;
-  for (const [n, S] of [["wood", WoodSolver], ["bolt", BoltSolver]]) { const fig = loadFigure(robots[n]); stage.scene.add(fig.root); figures[n] = { fig, solver: new S(robots[n].joints), q: null } }
+  for (const [n, S] of [["curvy", CurvySolver], ["wood", WoodSolver], ["bolt", BoltSolver]]) { const fig = loadFigure(robots[n]); stage.scene.add(fig.root); figures[n] = { fig, solver: new S(robots[n].joints), q: null } }
   { const fig = makeLife(); stage.scene.add(fig.root); figures.life = { fig, solver: new LifeSolver(), q: null } }
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) playing = false;
   try { const c = sessionStorage.getItem("copycat-code"); if (/^\d{6}$/.test(c)) connect(c) } catch { /* no memory of a code */ } // after a reload, the extra cameras find this page again
