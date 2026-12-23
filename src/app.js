@@ -1,15 +1,16 @@
 import { BodyReader, CAMERA_LEAN, WoodSolver, BoltSolver } from "./pose.js";
-import { person, MOVES } from "./human.js";
+import { person, MOVES, GREETINGS } from "./human.js";
 import { loadFigure } from "./figure.js";
 import { LifeSolver, makeLife } from "./life.js";
 import { makeStage } from "./stage.js";
+import { blink } from "./looks.js";
 import { Fusion } from "./fuse.js";
 import { Host, newCode } from "./link.js";
 import { drawSkeleton } from "./skeleton.js";
 import { qrcode } from "../vendor/qrcode/qrcode.mjs";
 
 const $ = i => document.getElementById(i), video = $("video");
-const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "dance", sound: true };
+const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "home", sound: true, place: "table", photo: true };
 let stage, dance, figures = {}, tracker = null, stream = null, fileUrl = null, pick = 0;
 let t = 0, last = 0, playing = true, lastTime = -1, lastFound = 0, fresh = 0, seen = null, body = null, alone = 0, dirty = false;
 const reader = new BodyReader(), fusion = new Fusion(CAMERA_LEAN);
@@ -97,6 +98,33 @@ function advance(dt) {
   seen = found ?? (now - lastFound > 500 ? null : seen); return !!found || now - lastFound > 500;
 }
 const active = () => set.who;
+
+// ---- manners: they say hello, react to a tap, and keep themselves busy when nobody is there
+const LINES = { hello: ["Hi there!", "Hello, you!", "Hey! Good to see you."], cheer: ["Woo-hoo!", "Let's dance!", "Yay!"], bow: ["At your service.", "Why, thank you."] };
+const idler = new BodyReader(); idler.clearLevel(0); let idle = 0, clock = 0, shut = 2, tapped = 0;
+function greet(n, kind, text, wait = 0) {
+  const f = figures[n]; if (!f || f.act) return; const r = new BodyReader(); r.clearLevel(0); f.act = { kind, t: -wait, r }; const lines = LINES[kind];
+  f.bubble ??= $("bubbles").appendChild(Object.assign(document.createElement("div"), { className: "bubble" })); f.bubble.textContent = text ?? lines[Math.floor(Math.random() * lines.length)];
+}
+function manners(dt, limits) {
+  clock += dt; if ((shut -= dt) < -.16) shut = 1.8 + Math.random() * 3.4; blink.value = shut < 0 ? Math.sin(Math.min(1, -shut / .16) * Math.PI) : 0;
+  const alone = set.source === "camera" && !seen && performance.now() - lastFound > 1200; // also while the tracker loads
+  if (alone) idle ||= performance.now(); else if (seen) { if (idle && performance.now() - idle > 3000) active().forEach((n, i) => greet(n, "hello", i ? undefined : "Hi! I'll copy you.", i * .2)); idle = 0 }
+  if (alone) { // look at whoever is holding the phone
+    const pose = MOVES.home.at(clock); pose.turn = pose.turn * .7 + Math.max(-45, Math.min(45, stage.azimuth)); const b = idler.read(person(pose).world, { mirror: false, smoothing: .2, dt: dt || 1 / 60 });
+    if (b) { body = b; for (const n of active()) figures[n].q = figures[n].solver.solve(b, limits) }
+  }
+  for (const n in figures) {
+    const f = figures[n], a = f.act; f.fig.z = 0; f.b = null; if (!a) continue; const g = GREETINGS[a.kind]; a.t += dt;
+    if (a.t >= g.secs || !set.who.includes(n)) { f.act = null; dirty = true; f.bubble.classList.remove("on"); continue } if (a.t < 0) continue;
+    f.b = a.r.read(person(g.at(a.t)).world, { mirror: false, smoothing: .1, dt: dt || 1 / 60 }); if (f.b) f.aq = f.solver.solve(f.b, limits); f.fig.z = g.lift?.(a.t) ?? 0; f.bubble.classList.add("on");
+  }
+}
+function bubbles() { for (const n in figures) { const f = figures[n]; if (!f.act) continue; const [x, y] = stage.project(f.fig.x, f.fig.y, (n === "life" ? 352 : 392) + f.fig.z), w = f.bubble.offsetWidth / 2; f.bubble.style.transform = `translate(${Math.max(w + 8, Math.min(innerWidth - w - 8, x)) - w}px,${Math.max(8, y - f.bubble.offsetHeight - 12)}px)` } }
+function tap(x, y) {
+  let best = null, near = 1; for (const n of active()) { const { fig } = figures[n], [ax, ay] = stage.project(fig.x, fig.y, 20), [bx, by] = stage.project(fig.x, fig.y, 370), h = Math.hypot(bx - ax, by - ay), u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (h * h))), d = Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay)) / (h * .26); if (d < near) { near = d; best = n } }
+  if (best && !figures[best].act) greet(best, ["hello", "cheer", "bow"][tapped++ % 3]);
+}
 function move(dt) {
   const smoothing = set.smooth / 100, limits = set.limits === "real";
   if (advance(dt) || dirty) { // settings also apply while a video is paused
@@ -104,7 +132,8 @@ function move(dt) {
     body = reader.read(seen?.world ?? null, { mirror: set.mirror, smoothing, dt: fresh || 1 / 60 });
     if (body) for (const n of active()) figures[n].q = figures[n].solver.solve(body, limits);
   }
-  if (body) for (const n of active()) if (figures[n].q) figures[n].fig.follow(figures[n].q, body, dt, smoothing);
+  manners(dt, limits);
+  if (body) for (const n of active()) { const f = figures[n]; if (f.b && f.aq) f.fig.follow(f.aq, f.b, dt, .2); else if (f.q) f.fig.follow(f.q, body, dt, smoothing) }
 }
 
 // ---- small preview
@@ -127,12 +156,16 @@ const SPOTS = { life: [390, { life: [0, 0] }], wood: [390, { wood: [0, 0] }], bo
 const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === v) };
 function show() {
   dirty = true;
-  press("source", set.source); for (const b of $("who").children) b.setAttribute("aria-pressed", set.who.includes(b.dataset.v)); press("limits", set.limits);
+  press("source", set.source); for (const b of $("who").children) b.setAttribute("aria-pressed", set.who.includes(b.dataset.v)); press("limits", set.limits); press("place", set.place); $("photo").checked = set.photo;
   $("mirror").checked = set.mirror; $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
   $("move").hidden = set.source !== "demo"; $("sound").hidden = set.source !== "video"; $("sound").setAttribute("aria-pressed", set.sound && !refused); $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   if (figures.wood) {
-    const [wide, spots] = SPOTS[["life", "wood", "bolt"].filter(n => set.who.includes(n)).join()]; stage.view.width = wide;
+    const [wide, spots] = SPOTS[["life", "wood", "bolt"].filter(n => set.who.includes(n)).join()]; stage.view.width = wide; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
     for (const n in figures) { const f = figures[n].fig, at = spots[n]; f.root.visible = !!at; if (at) [f.x, f.y] = at }
+  }
+  const key = set.place + set.photo; if (stage && key !== show.key) {
+    show.key = key; if (set.place !== "stage" && !show.room) say("Setting up the living room…");
+    stage.live(set.place, set.photo).then(() => { if (set.place !== "stage" && !show.room) { show.room = true; say("") } }).catch(e => { console.error(e); if (set.place === "stage") return; set.place = "stage"; show(); say("The living room did not load. Check your connection and pick it again.", 6) });
   }
   try { localStorage.setItem("copycat2", JSON.stringify({ ...set, source: "demo" })) } catch { /* private browsing */ }
   layout();
@@ -147,6 +180,8 @@ const on = (id, fn) => $(id).addEventListener("click", e => { const v = e.target
 on("source", v => { if (v === "demo") toDemo(); else if (v === "camera") toCamera(); else $("file").click() });
 on("who", v => { const w = set.who.includes(v) ? set.who.filter(n => n !== v) : [...set.who, v]; if (w.length) set.who = w; show() }); // at least one stays
 on("limits", v => { set.limits = v; show() });
+on("place", v => { set.place = v; show() });
+$("photo").onchange = e => { set.photo = e.target.checked; show() };
 $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) toFile(f) };
 $("move").onchange = e => { set.move = e.target.value; t = 0; playing = true; show() };
 $("mirror").onchange = e => { set.mirror = e.target.checked; reader.reset(); show() };
@@ -210,19 +245,19 @@ addEventListener("resize", layout);
 function frame(now) {
   requestAnimationFrame(frame); const dt = last ? Math.min(.1, (now - last) / 1000) : 1 / 60; last = now;
   try { move(dt) } catch (e) { console.error(e); if (set.source !== "demo") toDemo("Body tracking stopped working. Tap the source again to retry.") }
-  preview(); stage.render(dt);
+  preview(); stage.render(dt); bubbles();
 }
 try {
   const get = f => fetch(new URL(f, import.meta.url)).then(r => { if (!r.ok) throw new Error(f); return r.json() });
   const [robots, moves] = await Promise.all([get("../data/robots.json"), get("../data/dance.json")]); dance = moves;
   try { const s = JSON.parse(localStorage.getItem("copycat2") ?? "{}"); for (const k in set) if (typeof s[k] === typeof set[k]) set[k] = s[k] } catch { /* start fresh */ }
-  if (!MOVES[set.move]) set.move = "dance"; set.who = Array.isArray(set.who) ? ["life", "wood", "bolt"].filter(n => set.who.includes(n)) : []; if (!set.who.length) set.who = ["life"];
+  if (!MOVES[set.move]) set.move = "home"; if (!["table", "desk", "stage"].includes(set.place)) set.place = "table"; set.who = Array.isArray(set.who) ? ["life", "wood", "bolt"].filter(n => set.who.includes(n)) : []; if (!set.who.length) set.who = ["life"];
   for (const [k, m] of Object.entries(MOVES)) $("move").add(new Option(m.name, k));
-  stage = makeStage($("stage")); stage.view.moved = () => { $("look").hidden = false };
+  stage = makeStage($("stage")); stage.view.moved = () => { $("look").hidden = false }; stage.view.tapped = tap;
   for (const [n, S] of [["wood", WoodSolver], ["bolt", BoltSolver]]) { const fig = loadFigure(robots[n]); stage.scene.add(fig.root); figures[n] = { fig, solver: new S(robots[n].joints), q: null } }
   { const fig = makeLife(); stage.scene.add(fig.root); figures.life = { fig, solver: new LifeSolver(), q: null } }
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) playing = false;
   try { const c = sessionStorage.getItem("copycat-code"); if (/^\d{6}$/.test(c)) connect(c) } catch { /* no memory of a code */ } // after a reload, the extra cameras find this page again
-  show(); say(""); requestAnimationFrame(frame); document.fonts?.ready.then(layout);
-  window.app = { set, figures, reader, get tracker() { return tracker }, get body() { return body }, get seen() { return seen }, fusion, get host() { return host }, get t() { return t }, set t(v) { t = v } }; // for tests and the console
+  say(""); show(); requestAnimationFrame(frame); if (playing) setTimeout(() => { if (set.source === "demo") greet(set.who[0], "hello", "Hi! Tap me.") }, 1800); document.fonts?.ready.then(layout);
+  window.app = { set, stage, greet, figures, reader, get tracker() { return tracker }, get body() { return body }, get seen() { return seen }, fusion, get host() { return host }, get t() { return t }, set t(v) { t = v } }; // for tests and the console
 } catch (e) { console.error(e); say("The robots did not load. This page needs WebGL and a web address (not a file on disk).") }

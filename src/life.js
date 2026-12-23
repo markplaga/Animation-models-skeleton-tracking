@@ -2,7 +2,8 @@
 // Unlike the plywood robots she is not from CAD: every part is shaped here, in mm, front facing -Y.
 import * as T from "../vendor/three/three.module.min.js";
 import { add, sub, mul, dot, cross, unit } from "./pose.js";
-import { grain, outermost } from "./figure.js";
+import { outermost } from "./figure.js";
+import { grain, surface } from "./looks.js";
 
 const RAD = Math.PI / 180, DEG = 180 / Math.PI, V = (x, y, z) => new T.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const step = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }, mix = (a, b, t) => add(mul(a, 1 - t), mul(b, t));
@@ -112,13 +113,13 @@ class Shape { // collects parts of one link into one mesh
       const n = G[k][(a + 1) % around].clone().sub(G[k][(a + around - 1) % around]).cross(G[Math.min(k + 1, G.length - 1)][a].clone().sub(G[Math.max(k - 1, 0)][a])).multiplyScalar(flip), p = G[k][a].clone(); if (n.lengthSq() < 1e-9) n.set(0, 0, k ? -down : down); n.normalize();
       const o = p.clone(); if (m) { p.applyMatrix4(m); n.applyMatrix3(turnN).normalize() } this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); const l = new T.Color(c); this.c.push(l.r, l.g, l.b); this.s.push(o.x + 7, o.y * 2, o.z, c === C.wood ? 1 : 0);
     } return at };
-    for (let k = 0; k < G.length - 1; k++) { const a = row(k, R[k].c), b = row(k + 1, R[k].c); for (let j = 0; j < around; j++) { const n = (j + 1) % around; this.i.push(a + j, a + n, b + n, a + j, b + n, b + j) } }
+    for (let k = 0; k < G.length - 1; k++) { const a = row(k, R[k].c), b = row(k + 1, R[k].c); for (let j = 0; j < around; j++) { const n = (j + 1) % around; if (down > 0) this.i.push(a + j, b + n, a + n, a + j, b + j, b + n); else this.i.push(a + j, a + n, b + n, a + j, b + n, b + j) } }
     return this;
   }
   ball(r, c, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) { return this.mesh(new T.SphereGeometry(r, 28, 18), c, new T.Matrix4().makeTranslation(x, y, z).scale(V(sx, sy, sz))) }
-  mesh(g, c, m) {
+  mesh(g, c, m, kind = 0) { // kind 3 = eye, so that it can blink
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); if (m) g.applyMatrix4(m); const at = this.p.length / 3, l = new T.Color(c), P = g.attributes.position;
-    this.p.push(...P.array); this.n.push(...g.attributes.normal.array); for (let k = 0; k < P.count; k++) { this.c.push(l.r, l.g, l.b); this.s.push(P.getX(k), P.getY(k), P.getZ(k), 0) } for (const k of g.index.array) this.i.push(at + k); return this;
+    this.p.push(...P.array); this.n.push(...g.attributes.normal.array); for (let k = 0; k < P.count; k++) { this.c.push(l.r, l.g, l.b); this.s.push(P.getX(k), P.getY(k), P.getZ(k), kind) } for (const k of g.index.array) this.i.push(at + k); return this;
   }
   build(mat) {
     const g = new T.BufferGeometry(); for (const [n, a, k] of [["position", this.p, 3], ["normal", this.n, 3], ["color", this.c, 3], ["sheet", this.s, 4]]) g.setAttribute(n, new T.Float32BufferAttribute(a, k)); g.setIndex(this.i);
@@ -147,7 +148,7 @@ function shapes() {
   const skin = (x, z) => { let k = 0; while (k < face.length - 2 && face[k + 1][0] < z) k++; const t = (z - face[k][0]) / (face[k + 1][0] - face[k][0]), r = face[k].map((v, i) => v + (face[k + 1][i] - v) * t); return -r[2] * (1 - Math.abs(x / r[1]) ** 2.2) ** (1 / 2.2) };
   for (const s of [1, -1]) {
     const x = 6.6 * s, z = 16.5, y = skin(x, z), tip = place(x, y, z, 0, 0, .3 * s);
-    h.mesh(new T.SphereGeometry(4, 24, 16), C.white, tip.clone().scale(V(1, .42, 1.12))); h.mesh(new T.SphereGeometry(2.7, 20, 14), C.teal, tip.clone().multiply(place(0, -1.05, 0)).scale(V(1, .3, 1.1))); h.mesh(new T.SphereGeometry(1.55, 16, 12), C.dark, tip.clone().multiply(place(0, -1.6, 0)).scale(V(1, .3, 1.1))); h.mesh(new T.SphereGeometry(.6, 10, 8), C.white, tip.clone().multiply(place(-.8, -1.95, 1)));
+    h.mesh(new T.SphereGeometry(4, 24, 16), C.white, tip.clone().scale(V(1, .42, 1.12)), 3); h.mesh(new T.SphereGeometry(2.7, 20, 14), C.teal, tip.clone().multiply(place(0, -1.05, 0)).scale(V(1, .3, 1.1)), 3); h.mesh(new T.SphereGeometry(1.55, 16, 12), C.dark, tip.clone().multiply(place(0, -1.6, 0)).scale(V(1, .3, 1.1)), 3); h.mesh(new T.SphereGeometry(.6, 10, 8), C.white, tip.clone().multiply(place(-.8, -1.95, 1)), 3);
     M.head.mesh(new T.TorusGeometry(4.15, .55, 8, 32), C.gold, tip.clone().multiply(place(0, -.3, 0, Math.PI / 2)).scale(V(1, 1.12, 1)));
     for (const a of [.35, .75, 1.15]) { const c = Math.cos(a) * s, n = Math.sin(a); tube([[c * 4.2, -.7, n * 4.7], [c * 5.6, -1.9, n * 6], [c * 6.5, -2.2, n * 7.4]].map(p => V(...p).applyMatrix4(tip).toArray()), .38, C.dark, h) }
     tube([[x - 3.6 * s, skin(x - 3.6 * s, 24) - .3, 23.6], [x, skin(x, 25) - .3, 24.9], [x + 3.8 * s, skin(x + 3.8 * s, 24) - .3, 23.4]], .5, C.hair, h);
@@ -181,7 +182,7 @@ function shapes() {
 }
 
 export function makeLife() {
-  const root = new T.Group(), links = {}, wood = grain(new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, envMapIntensity: .5, side: T.DoubleSide })), metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .75, envMapIntensity: 1.1, side: T.DoubleSide });
+  const root = new T.Group(), links = {}, wood = surface(grain(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, envMapIntensity: .5, side: T.DoubleSide, defines: { LONG: "" } })), { envMapIntensity: .7, roughness: .42, clearcoat: .35, clearcoatRoughness: .28 }), metal = surface(new T.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .75, envMapIntensity: 1.1, side: T.DoubleSide }), { metalness: 1, roughness: .24, envMapIntensity: 1.5 });
   const [S, M] = shapes(), list = [];
   for (const [n, [parent, ...at]] of Object.entries(BONES)) {
     const g = links[n] = new T.Group(); g.position.set(...at); (parent ? links[parent] : root).add(g); const all = [];
@@ -190,8 +191,8 @@ export function makeLife() {
   }
   const p = V(), want = new T.Quaternion(), look = new T.Matrix4(), whole = new T.Quaternion();
   const fig = {
-    root, links, list, x: 0, y: 0,
-    plant() { root.position.set(0, 0, 0); root.updateMatrixWorld(true); let low = 1e9; for (const l of list) for (const t of l.tips) low = Math.min(low, p.copy(t).applyMatrix4(l.o.matrixWorld).z); root.position.set(fig.x, fig.y, -low); root.updateMatrixWorld(true) },
+    root, links, list, x: 0, y: 0, z: 0,
+    plant() { root.position.set(0, 0, 0); root.updateMatrixWorld(true); let low = 1e9; for (const l of list) for (const t of l.tips) low = Math.min(low, p.copy(t).applyMatrix4(l.o.matrixWorld).z); root.position.set(fig.x, fig.y, fig.z - low); root.updateMatrixWorld(true) },
     follow(q, body, dt, smoothing) {
       const k = dt ? 1 - Math.exp(-dt * (45 - 30 * smoothing)) : 1, most = dt ? 15 * dt : 9; // at most 15 radians a second
       const go = (from, to) => { const a = from.angleTo(to); from.slerp(to, a > 1e-4 ? Math.min(k, most / a) : 1) };

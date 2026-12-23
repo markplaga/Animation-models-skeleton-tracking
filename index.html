@@ -14,16 +14,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
 </head><body>
-<canvas id="stage" aria-label="Robots copying a person's pose. Drag to look around, pinch to zoom."></canvas>
+<canvas id="stage" aria-label="Robots copying a person's pose. Drag to look around, pinch to zoom, tap a robot to say hello."></canvas>
 <header>
   <h1>Copycat robots</h1>
   <figure id="peek"><canvas id="preview" aria-label="What the tracker sees, with the skeleton drawn on it"></canvas></figure>
 </header>
+<div id="bubbles" aria-live="polite"></div>
 <p id="msg" role="status">Setting up the robots…</p>
 <button id="look" class="btn light" hidden>Reset view</button>
 
 <section id="panel" aria-label="Settings" hidden>
   <fieldset><legend>Robots (pick one or more)</legend><div class="pick" id="who"><button data-v="life">Lifelike</button><button data-v="wood">Hinged</button><button data-v="bolt">Bolted</button></div></fieldset>
+  <fieldset><legend>Where they live</legend><div class="pick" id="place"><button data-v="table">Coffee table</button><button data-v="desk">Desk</button><button data-v="stage">Dance floor</button></div></fieldset>
+  <label class="row"><span>Photoreal<br><small>Turn off if it feels slow</small></span><input type="checkbox" role="switch" id="photo"></label>
   <fieldset><legend>Movement</legend><div class="pick" id="limits"><button data-v="real">Real joint limits</button><button data-v="free">Free</button></div></fieldset>
   <label class="row"><span>Mirror me</span><input type="checkbox" role="switch" id="mirror"></label>
   <label class="row slide"><span>Smoothing</span><input type="range" id="smooth" min="0" max="100" step="5"><output id="smoothv"></output></label>

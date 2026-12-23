@@ -51,7 +51,18 @@ function key(p, b, beats = 48) {
   for (const [t, to] of p) { const f = Math.min(t - at, .84); if (b <= t - f) return v; if (b < t) { const u = (b - t + f) / f; return v + (to - v) * u * u * (3 - 2 * u) } v = to; at = t }
   return v;
 }
+const during = (t, a, b, e = .5) => { const s = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x) }; return s((t - a) / e) * s((b - t) / e) };
+/** What a robot does when you tap it or step into view. t in seconds; each lasts `secs`. */
+export const GREETINGS = {
+  hello: { secs: 2.4, at(t) { const k = during(t, 0, 2.4, .45); return { shoulder_out_r: 6 + 74 * k, elbow_sway_r: k * (66 + 26 * wave(t, 1.6)), wrist_sway_r: 20 * k * wave(t, 1.6, -.12), neck_tilt: 9 * k, side: 3 * k, shoulder_out_l: -8, elbow_l: 14, elbow_r: 12 * (1 - k) } } },
+  cheer: { secs: 2.2, at(t) { const k = during(t, 0, 2.2, .4), o = { neck_nod: -8 * k }; both(o, "shoulder_out", 8 + 120 * k + 12 * k * wave(t, 2), -8 - 120 * k - 12 * k * wave(t, 2)); both(o, "elbow_sway", 25 * k, -25 * k); both(o, "elbow", 12 * (1 - k)); return o }, lift: t => 26 * during(t, .1, 2.1, .3) * Math.abs(wave(t, 1)) },
+  bow: { secs: 2.4, at(t) { const k = during(t, 0, 2.4, .7), o = { lean: 34 * k, neck_nod: 16 * k, shoulder_out_l: -10 - 45 * k, shoulder_r: 45 * k, shoulder_out_r: 8, elbow_sway_r: -70 * k, elbow_l: 14 }; both(o, "hip", 34 * k); o.elbow_r = 14; return o } }
+};
 export const MOVES = {
+  home: { name: "Hanging out", at(t) { // breathes, shifts its weight, looks about, and now and then waves or stretches
+    t %= 24; const look = 34 * during(t, 2, 4.6, .6) - 38 * during(t, 5.4, 8.2, .6), hi = during(t, 10, 13, .5), s = during(t, 16, 20, .9), sway = wave(t, 1 / 6), rest = 1 - Math.max(hi, s);
+    return { turn: look, neck_nod: 6 * during(t, 5.4, 8.2, .6) - 9 * s, neck_tilt: 5 * sway + 8 * hi, side: 2.2 * sway, twist: look * .22, shoulder_r: 4 * wave(t, .25) * rest, shoulder_l: 4 * wave(t, .25, .4) * rest, shoulder_out_r: 9 + 70 * hi + 105 * s, shoulder_out_l: -9 - 105 * s,
+      elbow_r: 16 * rest, elbow_l: 16 * (1 - s), elbow_sway_r: hi * (66 + 24 * wave(t, 1.5)) + 40 * s, elbow_sway_l: -40 * s, hip_out_r: 3 + 2 * sway, hip_out_l: -3 + 2 * sway } } },
   dance: { name: "Robot dance", at: (t, dance) => Object.fromEntries(Object.entries(dance).map(([n, p]) => [n, key(p, (t / .5) % 48)]).concat([["wrist_r", 25 * wave(t, 1)], ["wrist_l", -25 * wave(t, 1)]])) },
   wave: { name: "Wave", at(t) {
     const o = { neck_tilt: 8 * wave(t, .5), side: 3 * wave(t, .5), turn: 10 * wave(t, .25), elbow_l: 25, shoulder_out_l: -14 };

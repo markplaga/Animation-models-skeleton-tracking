@@ -43,7 +43,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #video{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none}
 .immersive header,.immersive #dock,.immersive #panel,.immersive #look{display:none!important}
 .immersive #msg{bottom:calc(var(--b) + 62px)}
-@media(max-width:560px){#source{flex:1 0 100%}#dock .btn:not(.icon){flex:1 1 auto}.panel-open #peek{visibility:hidden}}
+@media(max-width:560px){#panel{max-height:46dvh}#source{flex:1 0 100%}#dock .btn:not(.icon){flex:1 1 auto}#dock select{width:0;flex:2.4 1 0!important;padding-left:16px}.panel-open #peek{visibility:hidden}}
 @media(max-height:480px){#dock{flex-wrap:nowrap}#preview{height:92px}#panel{top:var(--t);max-height:none}}
 @media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}}
 small{font-weight:500;opacity:.85}
@@ -59,3 +59,7 @@ dialog h2{font:400 24px/1.1 "Bowlby One",system-ui,sans-serif;margin:0}dialog p{
 .helper h1{max-width:none}.helper #view{flex:0 1 auto;min-height:0;max-width:100%;max-height:62dvh;border-radius:16px;background:var(--deep)}
 .helper #msg{position:static;transform:none}.helper .note{margin:auto 0 0;font-weight:500;font-size:14px;max-width:34em}
 #join,#tools{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}#code{width:9.5em;min-height:48px;border:0;border-radius:999px;background:var(--deep);padding:0 18px;text-align:center;letter-spacing:.06em}
+#bubbles{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.bubble{position:absolute;left:0;top:0;padding:9px 15px;border-radius:18px;background:var(--ink);color:var(--on);width:max-content;max-width:220px;text-align:center;opacity:0;transition:opacity .2s;filter:drop-shadow(0 4px 10px #0005)}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;border-top-color:var(--ink);border-bottom:0}
+.bubble.on{opacity:1}

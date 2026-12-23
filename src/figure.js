@@ -1,15 +1,10 @@
-// Loads a robot from data/robots.json and moves it. The loader and wood grain come from reference/robot-dance.html.
+// Loads a robot from data/robots.json and moves it. The loader comes from reference/robot-dance.html.
 import * as T from "../vendor/three/three.module.min.js";
+import { grain, surface } from "./looks.js";
 
 const rad = Math.PI / 180, V = (x, y, z) => new T.Vector3(x, y, z);
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
-/** Adds a faint wood grain along each part. */
-export const grain = mat => { mat.onBeforeCompile = s => {
-  s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 sheet; varying vec4 vS;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvS=sheet;");
-  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vS;").replace("#include <color_fragment>", `#include <color_fragment>
-  float g=sin(vS.x*2.1+1.7*sin(vS.y*.06+vS.x*.21))*.5+sin(vS.x*5.3+2.*sin(vS.y*.045))*.3; diffuseColor.rgb*=1.+.06*g*vS.w;`);
-}; return mat };
-const ply = grain(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .68, side: T.DoubleSide, envMapIntensity: .42 }));
+const ply = surface(grain(new T.MeshPhysicalMaterial({ vertexColors: true, flatShading: true, roughness: .68, side: T.DoubleSide, envMapIntensity: .42 })), { envMapIntensity: .62, roughness: .5, clearcoat: .22, clearcoatRoughness: .4 });
 
 export function loadFigure(r) {
   const root = new T.Group(), links = {}, col = new T.Color(), side = new T.Color("#74502f"), v = V(), m = new T.Matrix4();
@@ -24,7 +19,7 @@ export function loadFigure(r) {
         if (from === to) continue; const map = new Map();
         for (let k = from; k < to; k++) {
           let e = map.get(p.i[k]);
-          if (e === undefined) { e = pos.length / 3; map.set(p.i[k], e); const a = p.i[k] * 3; v.set(p.v[a] / 50, p.v[a + 1] / 50, p.v[a + 2] / 50); sheet.push(v.x + n * 13, v.y, v.z, c === col ? wood : 0); v.applyMatrix4(m); pos.push(v.x, v.y, v.z); color.push(c.r, c.g, c.b) }
+          if (e === undefined) { e = pos.length / 3; map.set(p.i[k], e); const a = p.i[k] * 3; v.set(p.v[a] / 50, p.v[a + 1] / 50, p.v[a + 2] / 50); sheet.push(v.x + n * 13, v.y, v.z, c === col ? wood : -1); v.applyMatrix4(m); pos.push(v.x, v.y, v.z); color.push(c.r, c.g, c.b) }
           idx.push(e);
         }
       }
@@ -37,7 +32,7 @@ export function loadFigure(r) {
   const hip = V(0, 0, r.joints.hip_r.at[2]), spin = new T.Matrix4(), look = new T.Matrix4(), want = new T.Quaternion(), upright = new T.Quaternion(), shown = {}, p = V();
 
   const fig = {
-    root, joints: r.joints, links: list, shown, x: 0, y: 0,
+    root, joints: r.joints, links: list, shown, x: 0, y: 0, z: 0,
     link: n => list.find(l => l.j.at(-1) === n).o,
     /** Put every link where the joint angles (degrees) say. */
     pose(q) {
@@ -46,7 +41,7 @@ export function loadFigure(r) {
     /** Turn about the hips and stand the lowest point on the floor. */
     plant() {
       let low = 1e9; for (const l of list) for (const t of l.tips) low = Math.min(low, p.copy(t).applyMatrix4(l.o.matrix).applyQuaternion(root.quaternion).z);
-      const h = p.copy(hip).applyQuaternion(root.quaternion); root.position.set(fig.x - h.x, fig.y - h.y, -low);
+      const h = p.copy(hip).applyQuaternion(root.quaternion); root.position.set(fig.x - h.x, fig.y - h.y, fig.z - low);
     },
     /** Glide from the pose on screen to the new one. dt = 0 jumps straight there. */
     follow(q, body, dt, smoothing) {
