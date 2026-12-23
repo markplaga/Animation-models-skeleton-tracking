@@ -147,8 +147,6 @@ float dn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(d
   const fig = {
     root, bones: B, meshes: M, height, face, setFace, copyFace, fingers, turns: now, x: 0, y: 0, z: 0,
     colors: { suit: c => { cloth.color.set(c); cloth.sheenColor.set(c).lerp(new T.Color("#fff"), .25) }, hair: c => { const k = new T.Color(c), base = new T.Color("#50362a"); k.setRGB(k.r / base.r, k.g / base.g, k.b / base.b); root_.value.copy(k); hair.color.copy(k); wisps.color.copy(k); hair.sheenColor.set(c).lerp(new T.Color("#fff"), .3); wisps.sheenColor.copy(hair.sheenColor) } },
-    /** Darken the skin where the lights are strong, or it washes out. */
-    dim(k) { for (const m of [M.Head, M.Body]) m.material.color.setScalar(k) },
     /** Bend the toes when a heel lifts, then stand the lowest point on the floor with the hips over x, y. */
     plant() {
       root.position.set(0, 0, 0); root.updateMatrixWorld(true); let low = lowest();

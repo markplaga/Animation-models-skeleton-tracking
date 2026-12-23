@@ -203,10 +203,9 @@ function show() {
     if (set.who.includes("dancer")) fetchDancer(); const [wide, spots] = placed(set.who); stage.view.width = wide; stage.view.tall = set.who.includes("curvy") ? 530 : 400; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
     for (const n in figures) { const f = figures[n].fig, at = spots[n]; f.root.visible = !!at; if (at) [f.x, f.y] = at }
   }
-  figures.dancer?.fig.dim(set.place === "stage" ? .66 : 1);
   const key = set.place + set.photo; if (stage && key !== show.key) {
-    show.key = key; if (set.place !== "stage" && !show.room) say("Setting up the living room…");
-    stage.live(set.place, set.photo).then(() => { if (set.place !== "stage" && !show.room) { show.room = true; say("") } }).catch(e => { console.error(e); if (set.place === "stage") return; set.place = "stage"; show(); say("The living room did not load. Check your connection and pick it again.", 6) });
+    show.key = key; if (!show.been?.has(set.place)) say(set.place === "stage" ? "Opening the lounge…" : "Setting up the living room…");
+    stage.live(set.place, set.photo).then(() => { if (show.key !== key) return; if (!(show.been ??= new Set()).has(set.place)) { show.been.add(set.place); say("") } }).catch(e => { console.error(e); if (show.key !== key) return; show.key = ""; say("The room did not load. Check your connection and pick it again.", 6) });
   }
   try { localStorage.setItem("copycat2", JSON.stringify({ ...set, source: "demo" })) } catch { /* private browsing */ }
   layout();
