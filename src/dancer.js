@@ -124,11 +124,11 @@ float dn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(d
   const SOUNDS = [{ open: .55 }, { open: .3, smile: .3 }, { pucker: .55, open: .16 }, { press: .5 }, { funnel: .45, open: .28 }, { part: .4 }, { open: .4, smile: .15 }]; let sound = {}, next = 0;
   /** Set parts of the face, 0 to 1: blink_L, blink_R, open, smile, pucker, funnel, brow_up and so on. null lets go. */
   function setFace(o) { for (const n in o) if (n === "blink") { setFace({ blink_L: o.blink, blink_R: o.blink }) } else if (o[n] == null) delete driven[n]; else driven[n] = o[n] }
-  /** Copy a real face: the blendshape scores of MediaPipe's Face Landmarker. mirror: your left eye is her eye on the same side of the screen. */
+  /** Copy a real face (relaxed brows already score about .35, so brow_down starts above that): the blendshape scores of MediaPipe's Face Landmarker. mirror: your left eye is her eye on the same side of the screen. */
   function copyFace(scores, { mirror = true } = {}) {
     if (!scores) { for (const n of Object.keys(driven)) delete driven[n]; face.look = [0, 0]; return }
     const g = Array.isArray(scores) ? Object.fromEntries(scores.map(c => [c.categoryName, c.score])) : scores, x = n => g[n] ?? 0, mid = n => (x(n + "Left") + x(n + "Right")) / 2, [a, b] = mirror ? ["Right", "Left"] : ["Left", "Right"], lid = s => ease((x("eyeBlink" + s) - .18) / .42);
-    setFace({ blink_L: lid(a), blink_R: lid(b), wide: mid("eyeWide"), squint: mid("eyeSquint") * .5, open: clamp(x("jawOpen") * 1.35, 0, 1), smile: mid("mouthSmile"), pucker: x("mouthPucker") * .8, funnel: x("mouthFunnel"), press: mid("mouthPress") * .6, frown: mid("mouthFrown"), brow_up: mid("browOuterUp"), brow_inner: x("browInnerUp"), brow_down: mid("browDown") });
+    setFace({ blink_L: lid(a), blink_R: lid(b), wide: mid("eyeWide"), squint: mid("eyeSquint") * .5, open: clamp(x("jawOpen") * 1.35, 0, 1), smile: mid("mouthSmile"), pucker: x("mouthPucker") * .8, funnel: x("mouthFunnel"), press: mid("mouthPress") * .6, frown: mid("mouthFrown"), brow_up: mid("browOuterUp"), brow_inner: x("browInnerUp"), brow_down: clamp((mid("browDown") - .38) * 1.6, 0, 1) });
     const h = (x("eyeLookOutLeft") + x("eyeLookInRight") - x("eyeLookInLeft") - x("eyeLookOutRight")) / 2; face.look = [h * (mirror ? -1 : 1), mid("eyeLookUp") - mid("eyeLookDown")];
   }
   function live(dt) {
@@ -138,7 +138,7 @@ float dn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(d
     if (face.talking) { next -= dt; if (next < 0) { next = .08 + Math.random() * .1; sound = Math.random() < .12 ? {} : SOUNDS[Math.floor(Math.random() * SOUNDS.length)] } for (const n in sound) want[n] = Math.max(want[n], sound[n]); want.brow_up = .18 + .16 * Math.sin(time.value * 1.7) }
     Object.assign(want, driven); if (want.open > .1) want.press = 0;
     for (const n of NAMES) { const fast = n[2] === "i" && n[0] === "b" ? 60 : 20; shown[n] = dt ? (shown[n] ?? 0) + (want[n] - (shown[n] ?? 0)) * (1 - Math.exp(-dt * fast)) : want[n]; put(n, clamp(shown[n], 0, 1)) }
-    const k = dt ? 1 - Math.exp(-dt * 28) : 1; for (const i of [0, 1]) eye[i] += (clamp(face.look[i] + (face.alive && !driven.open ? gaze[i] : 0), -1, 1) - eye[i]) * k;
+    const k = dt ? 1 - Math.exp(-dt * 28) : 1; for (const i of [0, 1]) eye[i] += (clamp(face.look[i] + (face.alive && !("open" in driven) ? gaze[i] : 0), -1, 1) - eye[i]) * k;
     for (const e of ["eye_L", "eye_R"]) B[e].quaternion.setFromEuler(new T.Euler(-eye[1] * .32, eye[0] * .5, 0));
   }
 

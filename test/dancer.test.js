@@ -1,23 +1,15 @@
-// The dancer: her skinned body checked against the performer. Pictures are left out, since node cannot decode them.
+// The dancer: her skinned body checked against the performer.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as T from "../vendor/three/three.module.min.js";
-import { GLTFLoader } from "../vendor/three/GLTFLoader.js";
 import { BodyReader, sub, unit, dot } from "../src/pose.js";
 import { person, MOVES } from "../src/human.js";
 import { LifeSolver } from "../src/life.js";
-import { loadDancer } from "../src/dancer.js";
+import { fig } from "./dancer-figure.js";
 
-globalThis.self ??= globalThis;
 const read = f => readFileSync(new URL(f, import.meta.url)), dance = JSON.parse(read("../data/dance.json")), DT = 1 / 30;
-class Bare { async loadAsync() {
-  const b = read("../data/dancer.glb"), n = b.readUInt32LE(12), g = JSON.parse(b.subarray(20, 20 + n)); delete g.images; delete g.textures;
-  for (const m of g.materials) { delete m.normalTexture; delete m.pbrMetallicRoughness?.baseColorTexture; delete m.pbrMetallicRoughness?.metallicRoughnessTexture; delete m.occlusionTexture; delete m.emissiveTexture }
-  let j = Buffer.from(JSON.stringify(g)); j = Buffer.concat([j, Buffer.alloc(-j.length & 3, 32)]); const out = Buffer.concat([b.subarray(0, 20), j, b.subarray(20 + n)]); out.writeUInt32LE(out.length, 8); out.writeUInt32LE(j.length, 12);
-  return new GLTFLoader().parseAsync(out.buffer.slice(out.byteOffset, out.byteOffset + out.length), "");
-} }
-const fig = await loadDancer({ T, GLTFLoader: Bare, url: "", height: 340 }), a = new T.Vector3(), b = new T.Vector3(), deg = (p, q) => Math.acos(Math.min(1, Math.max(-1, dot(p, q)))) * 180 / Math.PI;
+const a = new T.Vector3(), b = new T.Vector3(), deg = (p, q) => Math.acos(Math.min(1, Math.max(-1, dot(p, q)))) * 180 / Math.PI;
 const SEGS = [["upperarm01_", "lowerarm01_", 11, 13], ["lowerarm01_", "wrist_", 13, 15], ["upperleg01_", "lowerleg01_", 23, 25], ["lowerleg01_", "foot_", 25, 27]];
 for (const mirror of [false, true]) test(`dancer: limbs match the performer${mirror ? ", mirrored" : ""}, without jumps, feet on the floor`, () => {
   for (const move in MOVES) { const r = new BodyReader(), s = new LifeSolver(); r.clearLevel(0); let last = null, jump = 0, sum = 0, n = 0, worst = 0, who = "", floor = 0;

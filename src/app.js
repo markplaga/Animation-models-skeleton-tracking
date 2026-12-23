@@ -12,7 +12,7 @@ import { drawSkeleton } from "./skeleton.js";
 import { qrcode } from "../vendor/qrcode/qrcode.mjs";
 
 const $ = i => document.getElementById(i), video = $("video");
-const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "home", sound: true, place: "table", photo: true };
+const set = { source: "demo", who: ["life"], limits: "real", mirror: true, smooth: 35, move: "home", sound: true, place: "table", photo: true, face: true };
 let stage, dance, figures = {}, tracker = null, stream = null, fileUrl = null, pick = 0;
 let t = 0, last = 0, playing = true, lastTime = -1, lastFound = 0, fresh = 0, seen = null, body = null, alone = 0, dirty = false;
 const reader = new BodyReader(), fusion = new Fusion(CAMERA_LEAN);
@@ -87,7 +87,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) retur
 function advance(dt) {
   if (set.source === "demo") { if (playing) t += dt; seen = person(MOVES[set.move].at(t, dance)); fresh = dt; return true }
   const now = performance.now(), extra = set.source === "camera" && host?.cams.size > 0; let found, mine = false;
-  if (tracker?.task && video.readyState >= 2 && video.currentTime !== lastTime) { lastTime = video.currentTime; found = tracker.find(video); mine = found !== undefined; if (mine && set.source === "camera") { const first = found && !fusion.views.get("me")?.frames.length; fusion.add("me", now, found?.world ?? null); if (first) fusion.lead("me") } }
+  if (tracker?.task && video.readyState >= 2 && video.currentTime !== lastTime) { lastTime = video.currentTime; found = tracker.find(video); mine = found !== undefined; copyFace(now, found); if (mine && set.source === "camera") { const first = found && !fusion.views.get("me")?.frames.length; fusion.add("me", now, found?.world ?? null); if (first) fusion.lead("me") } }
   if (extra) {
     if (!mine && !news && now - (advance.at ?? 0) < 100) return false; news = false;
     const world = fusion.read(now); found = world && { world, image: stream ? (mine ? found?.image : seen?.image) : null };
@@ -98,6 +98,17 @@ function advance(dt) {
   else if (now - lastFound > 1500 && !alone) { alone = 1; say("I can't see you. Step into view.") }
   // Keep the last pose through a short dropout, then relax to standing.
   seen = found ?? (now - lastFound > 500 ? null : seen); return !!found || now - lastFound > 500;
+}
+// ---- her face copies yours: only the dancer has one that can, so the face tracker is fetched when she needs it
+let face = null, faceAt = 0, faceOff = false;
+const wantFace = () => set.face && set.source !== "demo" && set.who.includes("dancer") && !!figures.dancer;
+async function getFace() {
+  if (face || faceOff || !wantFace() || !tracker?.task) return; face = {}; // one at a time
+  try { const m = await import("./face.js"), f = new m.FaceTracker(); await f.load(); face = f } catch (e) { console.error(e); face = null; faceOff = true; say("Her face can't copy yours right now. Everything else works.", 5) }
+}
+function copyFace(now, found) {
+  if (!wantFace()) return; getFace(); const got = face?.find && found?.image ? face.find(video, found.image) : undefined;
+  if (got) { faceAt = now; figures.dancer.fig.copyFace(got, { mirror: set.mirror }) }
 }
 const active = () => set.who.filter(n => figures[n]);
 
@@ -134,6 +145,7 @@ function move(dt) {
     body = reader.read(seen?.world ?? null, { mirror: set.mirror, smoothing, dt: fresh || 1 / 60 });
     if (body) for (const n of active()) figures[n].q = figures[n].solver.solve(body, limits);
   }
+  if (faceAt && (!wantFace() || (performance.now() - faceAt > 700 && !video.paused))) { faceAt = 0; figures.dancer.fig.copyFace(null) } // out of sight: she blinks and looks around by herself
   manners(dt, limits);
   if (body) for (const n of active()) { const f = figures[n]; if (f.b && f.aq) f.fig.follow(f.aq, f.b, dt, .2); else if (f.q) f.fig.follow(f.q, body, dt, smoothing) }
 }
@@ -176,7 +188,7 @@ const press = (id, v) => { for (const b of $(id).querySelectorAll("button")) b.s
 function show() {
   dirty = true;
   press("source", set.source); for (const b of $("who").children) b.setAttribute("aria-pressed", set.who.includes(b.dataset.v)); press("limits", set.limits); press("place", set.place); $("photo").checked = set.photo;
-  $("mirror").checked = set.mirror; $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
+  $("mirror").checked = set.mirror; $("face").checked = set.face; $("facerow").hidden = !set.who.includes("dancer"); $("smooth").value = set.smooth; $("smoothv").textContent = set.smooth + "%"; $("move").value = set.move;
   $("move").hidden = set.source !== "demo"; $("sound").hidden = set.source !== "video"; $("sound").setAttribute("aria-pressed", set.sound && !refused); $("play").hidden = set.source === "camera"; $("play").dataset.on = playing; $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   if (figures.wood) {
     if (set.who.includes("dancer")) fetchDancer(); const [wide, spots] = placed(set.who); stage.view.width = wide; stage.view.tall = set.who.includes("curvy") ? 530 : 400; stage.view.front = Math.max(0, ...Object.values(spots).map(p => -p[1]));
@@ -205,6 +217,7 @@ $("photo").onchange = e => { set.photo = e.target.checked; show() };
 $("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) toFile(f) };
 $("move").onchange = e => { set.move = e.target.value; t = 0; playing = true; show() };
 $("mirror").onchange = e => { set.mirror = e.target.checked; reader.reset(); show() };
+$("face").onchange = e => { set.face = e.target.checked; faceOff = false; show() };
 $("smooth").oninput = e => { set.smooth = +e.target.value; show() };
 $("play").onclick = () => { playing = !playing; if (set.source === "video") { if (!playing) video.pause(); else if (tracker?.task) playVideo().catch(() => {}) } show() };
 $("sound").onclick = () => { set.sound = refused || !set.sound; refused = false; video.muted = !set.sound; show(); if (playing && tracker?.task && video.paused) playVideo().catch(() => {}) };
@@ -279,5 +292,5 @@ try {
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) playing = false;
   try { const c = sessionStorage.getItem("copycat-code"); if (/^\d{6}$/.test(c)) connect(c) } catch { /* no memory of a code */ } // after a reload, the extra cameras find this page again
   say(""); show(); requestAnimationFrame(frame); if (playing) setTimeout(() => { if (set.source === "demo") greet(set.who[0], "hello", "Hi! Tap me.") }, 1800); document.fonts?.ready.then(layout);
-  window.app = { set, stage, greet, figures, reader, get tracker() { return tracker }, get body() { return body }, get seen() { return seen }, fusion, get host() { return host }, get t() { return t }, set t(v) { t = v } }; // for tests and the console
+  window.app = { set, stage, greet, figures, reader, get tracker() { return tracker }, get body() { return body }, get seen() { return seen }, get face() { return face }, fusion, get host() { return host }, get t() { return t }, set t(v) { t = v } }; // for tests and the console
 } catch (e) { console.error(e); say("The robots did not load. This page needs WebGL and a web address (not a file on disk).") }
