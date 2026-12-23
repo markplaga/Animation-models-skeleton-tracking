@@ -1,5 +1,5 @@
-// The lifelike robot: a woman's proportions and ball joints with a person's range of motion.
-// Unlike the plywood robots she is not from CAD: every part is shaped here, in mm, front facing -Y.
+// The lifelike robots, a woman and a man: human proportions and ball joints with a person's range of motion.
+// Unlike the plywood robots they are not from CAD: every part is shaped here, in mm, front facing -Y.
 import * as T from "../vendor/three/three.module.min.js";
 import { add, sub, mul, dot, cross, unit } from "./pose.js";
 import { outermost } from "./figure.js";
@@ -10,12 +10,16 @@ const step = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t *
 const NONE = new T.Quaternion();
 
 // ---- skeleton: each link turns about `at`, given in its parent's frame
-export const HIP = 17, THIGH = 84, SHIN = 84, SHOULDER = 34, UPPER = 62, FORE = 52;
-const BONES = { pelvis: [null, 0, 0, 0], chest: ["pelvis", 0, 0, 28], neck: ["chest", 0, 1, 74], head: ["neck", 0, 0, 13] };
-for (const [s, k] of [["r", 1], ["l", -1]]) Object.assign(BONES, {
-  ["upper_" + s]: ["chest", SHOULDER * k, 0, 61.5], ["fore_" + s]: ["upper_" + s, 0, 0, -UPPER], ["hand_" + s]: ["fore_" + s, 0, 0, -FORE],
-  ["thigh_" + s]: ["pelvis", HIP * k, 0, 0], ["shin_" + s]: ["thigh_" + s, 0, 0, -THIGH], ["foot_" + s]: ["shin_" + s, 0, 0, -SHIN]
-});
+const SIZE = { woman: { hip: 17, thigh: 84, shin: 84, shoulder: 34, up: 61.5, upper: 62, fore: 52, neck: 74, head: 13 }, man: { hip: 17, thigh: 91, shin: 91, shoulder: 44, up: 66, upper: 68, fore: 57, neck: 80, head: 13 } };
+function skeleton(d) {
+  const B = { pelvis: [null, 0, 0, 0], chest: ["pelvis", 0, 0, 28], neck: ["chest", 0, 1, d.neck], head: ["neck", 0, 0, d.head] };
+  for (const [s, k] of [["r", 1], ["l", -1]]) Object.assign(B, {
+    ["upper_" + s]: ["chest", d.shoulder * k, 0, d.up], ["fore_" + s]: ["upper_" + s, 0, 0, -d.upper], ["hand_" + s]: ["fore_" + s, 0, 0, -d.fore],
+    ["thigh_" + s]: ["pelvis", d.hip * k, 0, 0], ["shin_" + s]: ["thigh_" + s, 0, 0, -d.thigh], ["foot_" + s]: ["shin_" + s, 0, 0, -d.shin]
+  });
+  return B;
+}
+const NAMES = Object.keys(skeleton(SIZE.woman));
 
 // ---- solver: body directions in, each link's turn relative to its parent out
 /** Rotation whose x axis is `x` and whose z axis is as close to `z` as possible. */
@@ -92,7 +96,7 @@ export class LifeSolver {
 }
 
 // ---- shapes
-const C = { wood: "#e6cd9f", teal: "#2f918c", coral: "#e2674a", gold: "#e9b23c", hair: "#a8432c", dark: "#3b2a22", steel: "#8b9096", white: "#fff6e6", seam: "#74502f" };
+const C = { wood: "#e6cd9f", teal: "#2f918c", coral: "#e2674a", gold: "#e9b23c", hair: "#a8432c", dark: "#3b2a22", steel: "#8b9096", white: "#fff6e6", seam: "#74502f", shirt: "#d8952a", pants: "#2b5a68", brown: "#4a2f22" };
 class Shape { // collects parts of one link into one mesh
   constructor() { this.p = []; this.n = []; this.c = []; this.s = []; this.i = [] }
   /**
@@ -129,27 +133,44 @@ class Shape { // collects parts of one link into one mesh
 const place = (x, y, z, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), V(1, 1, 1));
 const tube = (pts, r, c, s) => s.mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => V(...p))), 16, r, 8), c);
 
-function shapes() {
-  const S = Object.fromEntries(Object.keys(BONES).map(n => [n, new Shape()])), M = Object.fromEntries(Object.keys(BONES).map(n => [n, new Shape()]));
+/** A heart badge, over the heart. */
+function heart(s, c, m) {
+  const h = new T.Shape(); h.moveTo(0, -4.4); h.bezierCurveTo(-7, .4, -4.6, 4.8, -2, 4.2); h.bezierCurveTo(-.8, 3.9, 0, 2.6, 0, 2.2); h.bezierCurveTo(0, 2.6, .8, 3.9, 2, 4.2); h.bezierCurveTo(4.6, 4.8, 7, .4, 0, -4.4);
+  s.mesh(new T.ExtrudeGeometry(h, { depth: 1.6, bevelSize: .4, bevelThickness: .4, bevelSegments: 2, curveSegments: 10 }), c, m);
+}
+/** A hand; size 1 is hers. */
+function hand(H, k, size) {
+  const big = new T.Matrix4().makeScale(size, size, size), put = m => big.clone().multiply(m);
+  H.hull([[-3, 2.4, 3.2, 3.2, C.wood], [-8, 2.9, 5.6, 5], [-14, 2.8, 6.4, 6], [-17.5, 2.4, 6.2, 5.8]], { m: big, round: [.4, .5], around: 24 });
+  [[-4.9, 12.5, .1], [-1.6, 14.5, .03], [1.7, 13.4, -.03], [4.7, 10.6, -.12]].forEach(([y, l, a], n) => { const curl = -k * (.12 + n * .05); // two pieces for each finger
+    const m = place(0, y, -17.5, a, -curl); H.hull([[0, 1.5, 1.5, 1.5, C.wood], [-l * .55, 1.35, 1.35]], { m: put(m), round: [.8, .8], around: 12, fine: 1 }); H.hull([[0, 1.3, 1.3, 1.3, C.wood], [-l * .4, 1.05, 1.05]], { m: put(m.clone().multiply(place(0, 0, -l * .57, 0, -curl * 1.8))), round: [.8, .9], around: 12, fine: 1 }) });
+  H.hull([[0, 1.7, 1.7, 1.7, C.wood], [-6.5, 1.5, 1.5], [-11, 1.15, 1.15]], { m: put(place(-k * .8, -4.6, -6.5, -.62, k * .25)), round: [.8, .9], around: 12, fine: 2 }); // thumb
+}
+/** How far forward the face is at x, z. */
+const skinOf = face => (x, z) => { let k = 0; while (k < face.length - 2 && face[k + 1][0] < z) k++; const t = (z - face[k][0]) / (face[k + 1][0] - face[k][0]), r = face[k].map((v, i) => v + (face[k + 1][i] - v) * t); return -r[2] * (1 - Math.abs(x / r[1]) ** 2.2) ** (1 / 2.2) };
+/** One eye: white, iris, pupil, glint and its gold ring. Every eye sits at z 16.5, where the shader closes it. */
+function eye(h, metal, x, skin, s, iris) {
+  const z = 16.5, y = skin(x, z), tip = place(x, y, z, 0, 0, .3 * s);
+  h.mesh(new T.SphereGeometry(4, 24, 16), C.white, tip.clone().scale(V(1, .42, 1.12)), 3); h.mesh(new T.SphereGeometry(2.7, 20, 14), iris, tip.clone().multiply(place(0, -1.05, 0)).scale(V(1, .3, 1.1)), 3); h.mesh(new T.SphereGeometry(1.55, 16, 12), C.dark, tip.clone().multiply(place(0, -1.6, 0)).scale(V(1, .3, 1.1)), 3); h.mesh(new T.SphereGeometry(.6, 10, 8), C.white, tip.clone().multiply(place(-.8, -1.95, 1)), 3);
+  metal.mesh(new T.TorusGeometry(4.15, .55, 8, 32), C.gold, tip.clone().multiply(place(0, -.3, 0, Math.PI / 2)).scale(V(1, 1.12, 1)));
+  return tip;
+}
+function woman() {
+  const S = Object.fromEntries(NAMES.map(n => [n, new Shape()])), M = Object.fromEntries(NAMES.map(n => [n, new Shape()]));
   S.pelvis.hull([[-13, 13, 11, 12, C.teal], [-6, 23, 15, 17], [1, 28.5, 16.5, 19.5], [8, 28, 16, 18.5], [14, 24, 14.5, 15.5], [16, 22.8, 14, 14.7, C.gold], [18.5, 21.5, 13.4, 13.8]], { round: [.5, .25] });
   for (let k = 0; k < 5; k++) M.pelvis.hull([[20 + k * 3.2, 17.6 - Math.sin(k / 4 * Math.PI) * 1.2, 11.6, 11.6, C.steel], [21.6 + k * 3.2, 17.6 - Math.sin(k / 4 * Math.PI) * 1.2, 11.6]], { round: [.12, .12], fine: 1 }); // flexible waist
   M.chest.ball(13, C.steel, 0, 0, 4, 1.25, .85, .7);
   S.chest.hull([[8, 19.3, 13, 12.8, C.teal], [15, 21.5, 14.5, 13.6], [25, 25, 18.2, 14.8], [33, 27, 19.8, 15.8], [41, 28, 18.2, 16.4], [50, 28.6, 15, 16.2], [54, 28.2, 14, 15.8, C.gold], [55.5, 27.8, 13.7, 15.6, C.wood], [62, 26.4, 12, 13.8], [67, 20.5, 10.4, 11.8], [70.5, 12.5, 8.8, 9.8], [74, 8, 7.4, 8]], { round: [.25, .3] });
-  { // heart badge, over the heart
-    const h = new T.Shape(); h.moveTo(0, -4.4); h.bezierCurveTo(-7, .4, -4.6, 4.8, -2, 4.2); h.bezierCurveTo(-.8, 3.9, 0, 2.6, 0, 2.2); h.bezierCurveTo(0, 2.6, .8, 3.9, 2, 4.2); h.bezierCurveTo(4.6, 4.8, 7, .4, 0, -4.4);
-    S.chest.mesh(new T.ExtrudeGeometry(h, { depth: 1.6, bevelSize: .4, bevelThickness: .4, bevelSegments: 2, curveSegments: 10 }), C.coral, place(11, -15.8, 47, Math.PI / 2 - .42, .3, 0));
-  }
+  heart(S.chest, C.coral, place(11, -15.8, 47, Math.PI / 2 - .42, .3, 0));
   M.neck.hull([[-6, 7, 7, 7, C.steel], [2, 5.6, 5.6], [11, 5.4, 5.4]], { round: [.1, .1] }); for (const z of [0, 4, 8]) M.neck.mesh(new T.TorusGeometry(5.7, .7, 8, 28), C.gold, place(0, 0, z));
 
   // head: face, then hair as a second hull that dips inside the face where the skin should show
   const face = [[-5, 6.6, 13.2, 4], [-1, 10.4, 15.6, 9], [6, 14.2, 16.8, 14.5], [15, 16.4, 17.2, 17.8], [25, 16.8, 17, 18.4], [34, 14.6, 15, 16], [40, 9.6, 10.4, 11]], h = S.head.hull(face, { round: [.35, .4], around: 44 });
   h.hull([[-7, 13.5, -5, 17, C.hair], [0, 17.4, -4, 20], [10, 19, -3.5, 21], [20, 19.4, -2.5, 21.4], [26, 19.4, 6, 21.4], [30, 18.8, 17.6, 20.8], [35, 16.6, 17.4, 18.8], [41, 11.6, 12.6, 13.6], [44, 7, 8, 8.4]], { round: [.2, .35], around: 44 });
   h.ball(8.2, C.hair, 0, 14, 42, 1, 1, .92); h.mesh(new T.TorusGeometry(6.6, 1.1, 8, 28), C.gold, place(0, 11.2, 37.8, -.62)); // bun and its band
-  const skin = (x, z) => { let k = 0; while (k < face.length - 2 && face[k + 1][0] < z) k++; const t = (z - face[k][0]) / (face[k + 1][0] - face[k][0]), r = face[k].map((v, i) => v + (face[k + 1][i] - v) * t); return -r[2] * (1 - Math.abs(x / r[1]) ** 2.2) ** (1 / 2.2) };
+  const skin = skinOf(face);
   for (const s of [1, -1]) {
-    const x = 6.6 * s, z = 16.5, y = skin(x, z), tip = place(x, y, z, 0, 0, .3 * s);
-    h.mesh(new T.SphereGeometry(4, 24, 16), C.white, tip.clone().scale(V(1, .42, 1.12)), 3); h.mesh(new T.SphereGeometry(2.7, 20, 14), C.teal, tip.clone().multiply(place(0, -1.05, 0)).scale(V(1, .3, 1.1)), 3); h.mesh(new T.SphereGeometry(1.55, 16, 12), C.dark, tip.clone().multiply(place(0, -1.6, 0)).scale(V(1, .3, 1.1)), 3); h.mesh(new T.SphereGeometry(.6, 10, 8), C.white, tip.clone().multiply(place(-.8, -1.95, 1)), 3);
-    M.head.mesh(new T.TorusGeometry(4.15, .55, 8, 32), C.gold, tip.clone().multiply(place(0, -.3, 0, Math.PI / 2)).scale(V(1, 1.12, 1)));
+    const x = 6.6 * s, tip = eye(h, M.head, x, skin, s, C.teal);
     for (const a of [.35, .75, 1.15]) { const c = Math.cos(a) * s, n = Math.sin(a); tube([[c * 4.2, -.7, n * 4.7], [c * 5.6, -1.9, n * 6], [c * 6.5, -2.2, n * 7.4]].map(p => V(...p).applyMatrix4(tip).toArray()), .38, C.dark, h) }
     tube([[x - 3.6 * s, skin(x - 3.6 * s, 24) - .3, 23.6], [x, skin(x, 25) - .3, 24.9], [x + 3.8 * s, skin(x + 3.8 * s, 24) - .3, 23.4]], .5, C.hair, h);
     h.ball(2.6, "#eda385", 9 * s, skin(9 * s, 9.4) + 1, 9.4, 1.05, .5, .8);
@@ -163,11 +184,7 @@ function shapes() {
     S["upper_" + s].hull([[1, 7.2, 7.4, 7.4, C.wood], [-6, 8, 8.2, 8.2], [-15, 7.4, 7.8, 7.7], [-30, 6, 6.6, 6.4], [-46, 5.2, 5.6, 5.7, C.gold], [-48, 5.1, 5.5, 5.6, C.wood], [-54, 4.9, 5.2, 5.3]], { round: [.8, .5] });
     M["fore_" + s].ball(5.4, C.steel);
     S["fore_" + s].hull([[-6, 4.8, 5, 5, C.wood], [-13, 5.5, 5.8, 5.6], [-24, 4.9, 5.3, 5.1, C.teal], [-36, 4.2, 4.9, 4.8], [-44, 3.5, 4.4, 4.3, C.gold], [-46.5, 3.4, 4.3, 4.2]], { round: [.5, .3] });
-    M["hand_" + s].ball(3.5, C.steel); const H = S["hand_" + s];
-    H.hull([[-3, 2.4, 3.2, 3.2, C.wood], [-8, 2.9, 5.6, 5], [-14, 2.8, 6.4, 6], [-17.5, 2.4, 6.2, 5.8]], { round: [.4, .5], around: 24 });
-    [[-4.9, 12.5, .1], [-1.6, 14.5, .03], [1.7, 13.4, -.03], [4.7, 10.6, -.12]].forEach(([y, l, a], n) => { const curl = -k * (.12 + n * .05); // two pieces for each finger
-      const m = place(0, y, -17.5, a, -curl); H.hull([[0, 1.5, 1.5, 1.5, C.wood], [-l * .55, 1.35, 1.35]], { m, round: [.8, .8], around: 12, fine: 1 }); H.hull([[0, 1.3, 1.3, 1.3, C.wood], [-l * .4, 1.05, 1.05]], { m: m.clone().multiply(place(0, 0, -l * .57, 0, -curl * 1.8)), round: [.8, .9], around: 12, fine: 1 }) });
-    H.hull([[0, 1.7, 1.7, 1.7, C.wood], [-6.5, 1.5, 1.5], [-11, 1.15, 1.15]], { m: place(-k * .8, -4.6, -6.5, -.62, k * .25), round: [.8, .9], around: 12, fine: 2 }); // thumb
+    M["hand_" + s].ball(3.5, C.steel); hand(S["hand_" + s], k, 1);
 
     M["thigh_" + s].ball(11.6, C.steel);
     S["thigh_" + s].hull([[1, 11.4, 11.5, 12.5, C.teal], [-9, 14, 14.2, 15], [-20, 14, 14.4, 15, C.gold], [-22.5, 13.9, 14.3, 14.8, C.wood], [-40, 12.4, 13.4, 13], [-58, 10.2, 11.2, 10.4], [-73, 8.6, 9.2, 8.8]], { round: [.7, .4] });
@@ -181,10 +198,54 @@ function shapes() {
   return [S, M];
 }
 
-export function makeLife() {
+function man() {
+  const S = Object.fromEntries(NAMES.map(n => [n, new Shape()])), M = Object.fromEntries(NAMES.map(n => [n, new Shape()]));
+  S.pelvis.hull([[-13, 14, 12, 12.5, C.pants], [-6, 23, 15.5, 17], [1, 26.5, 16.5, 18.5], [8, 26.3, 16, 17.6], [14, 25.4, 15.4, 16], [15.5, 25.2, 15.4, 15.8, C.dark], [19, 24.4, 15, 15.2]], { round: [.5, .25] });
+  S.pelvis.mesh(new T.BoxGeometry(8, 1.6, 4.6), C.gold, place(0, -15.6, 17.2)); // belt buckle
+  for (let k = 0; k < 5; k++) M.pelvis.hull([[20.4 + k * 3.1, 20.8 - Math.sin(k / 4 * Math.PI), 13, 13, C.steel], [22 + k * 3.1, 20.8 - Math.sin(k / 4 * Math.PI), 13]], { round: [.12, .12], fine: 1 });
+  M.chest.ball(14, C.steel, 0, 0, 4, 1.4, .9, .7);
+  S.chest.hull([[8, 22.6, 14.4, 14, C.shirt], [16, 25.6, 15.8, 15], [27, 30.4, 18, 16.6], [38, 33.6, 20.2, 18], [47, 34.8, 20.6, 18.6], [56, 34.6, 18, 18.2], [65, 32.6, 14.8, 16], [71, 25, 12.4, 13.8], [75, 16.5, 11.2, 12.2, C.white], [76.4, 14.6, 10.8, 11.6, C.wood], [80, 9.4, 8.8, 9.2]], { round: [.25, .3], square: 2.35 });
+  heart(S.chest, C.coral, place(14.5, -18.4, 51, Math.PI / 2 - .25, .3, 0));
+  for (const z of [30, 38, 46, 54]) S.chest.mesh(new T.CylinderGeometry(1.15, 1.15, 1, 16), C.white, place(0, { 30: -18.7, 38: -20.3, 46: -20.7, 54: -18.8 }[z], z)); // shirt buttons
+  M.neck.hull([[-6, 9, 9, 9, C.steel], [2, 7.6, 7.6], [11, 7.2, 7.2]], { round: [.1, .1] }); for (const z of [0, 4, 8]) M.neck.mesh(new T.TorusGeometry(7.6, .7, 8, 28), C.gold, place(0, 0, z));
+
+  // head: a squarer jaw, short hair swept up at the front
+  const face = [[-7, 8.6, 14.2, 4.5], [-3, 12.4, 16.6, 9.5], [4, 15.8, 17.4, 14.6], [14, 17.2, 17.6, 18], [25, 17.2, 17.4, 18.6], [34, 15.2, 15.6, 16.6], [40, 10.2, 11, 11.6]], h = S.head.hull(face, { round: [.3, .4], around: 44 }), skin = skinOf(face);
+  h.hull([[5, 14.5, -8, 17.4, C.brown], [11, 18.3, -4, 19.8], [20, 19, -.5, 21], [27, 18.9, 4, 21], [31, 18.4, 15.5, 20.4], [35, 16.8, 18.6, 18.8], [40, 13.2, 17.4, 15], [44, 8.6, 12, 9.6]], { round: [.2, .3], around: 44 });
+  for (const [x, z, l] of [[-7.5, 37.5, 7], [-2.8, 39.6, 8.4], [2.4, 40, 8.8], [7, 38.4, 7.4]]) h.ball(l, C.brown, x, -7.5, z, .62, 1, .72); // swept-up locks
+  for (const s of [1, -1]) {
+    const x = 6.9 * s; eye(h, M.head, x, skin, s, "#4d7fa3");
+    tube([[x - 3.9 * s, skin(x - 3.9 * s, 23.6) - .4, 23.3], [x, skin(x, 24.4) - .5, 24.3], [x + 4.2 * s, skin(x + 4.2 * s, 23.4) - .4, 23.1]], .95, C.brown, h);
+    M.head.mesh(new T.CylinderGeometry(4, 4, 3, 28), C.gold, place(19.4 * s, 2, 14, 0, 0, Math.PI / 2)); M.head.mesh(new T.CylinderGeometry(2, 2, 4.4, 20), C.teal, place(19.6 * s, 2, 14, 0, 0, Math.PI / 2)); // ear discs
+  }
+  h.ball(1.9, C.wood, 0, skin(0, 10.8) - .5, 10.8, 1, 1.05, 1.45);
+  tube([-4.6, -2.3, 0, 2.3, 4.6].map(x => [x, skin(x, 4) - .15, 3.2 + Math.abs(x) ** 1.7 * .12]), .75, "#a8503c", h);
+
+  for (const [s, k] of [["r", 1], ["l", -1]]) {
+    M["upper_" + s].ball(9.8, C.steel);
+    S["upper_" + s].hull([[1, 8.6, 9, 9, C.shirt], [-7, 9.5, 10, 10], [-18, 9.1, 9.8, 9.6], [-28, 8.5, 9.2, 9, C.white], [-30.5, 8, 8.7, 8.4, C.wood], [-44, 6.8, 7.3, 7.3], [-59, 5.9, 6.3, 6.4]], { round: [.8, .5] }); // short sleeve
+    M["fore_" + s].ball(6.5, C.steel);
+    S["fore_" + s].hull([[-7, 5.9, 6.2, 6.1, C.wood], [-15, 6.9, 7.2, 7], [-26, 6.3, 6.7, 6.5], [-39, 5, 5.7, 5.6], [-47, 4.3, 5.2, 5.1, k > 0 ? C.brown : C.wood], [-51, 4.2, 5.1, 5]], { round: [.5, .3] }); // a watch strap on one wrist
+    if (k > 0) M["fore_" + s].mesh(new T.CylinderGeometry(3.4, 3.4, 1.8, 28), C.gold, place(4.9, 0, -49, 0, 0, Math.PI / 2));
+    M["hand_" + s].ball(4.1, C.steel); hand(S["hand_" + s], k, 1.16);
+
+    M["thigh_" + s].ball(11, C.steel);
+    S["thigh_" + s].hull([[1, 11.6, 12, 12.6, C.pants], [-9, 13.6, 14.4, 14.8], [-24, 13.8, 14.8, 14.6], [-44, 12.4, 13.6, 13], [-64, 10.6, 11.6, 11], [-79, 9.4, 10, 9.6]], { round: [.7, .4] });
+    M["shin_" + s].ball(8.8, C.steel); S["shin_" + s].ball(6, C.gold, 0, -5, -.5, 1, .8, 1.15); // knee cap
+    S["shin_" + s].hull([[-9.5, 8.8, 8.6, 9.4, C.pants], [-21, 9.5, 8.6, 11.8], [-36, 8.9, 8.2, 11.4], [-54, 7.8, 7.8, 9.2], [-72, 7.3, 7.6, 8.4, C.gold], [-74.5, 7.2, 7.5, 8.3, C.brown], [-82, 6.6, 6.9, 7.6]], { round: [.4, .3] });
+    M["foot_" + s].ball(5.8, C.steel);
+    const along = new T.Matrix4().set(-1, 0, 0, 0, 0, 0, -1, 0, 0, -1, 0, -7, 0, 0, 0, 1).premultiply(new T.Matrix4().makeScale(1.14, 1.14, 1.14));
+    S["foot_" + s].hull([[-12, 5.6, 8.4, 5, C.brown], [-6, 6.8, 10, 5], [2, 7.2, 9.4, 5], [12, 8, 6, 5], [22, 8.9, 3.2, 5], [31, 8.4, 1.3, 5], [36, 6.6, -.2, 5]], { m: along, round: [.35, .5], square: 2.6 });
+    S["foot_" + s].hull([[-12.5, 5.8, -4, 7, C.dark], [-4, 7, -4, 7], [10, 7.6, -4, 7], [22, 9.3, -4, 7], [32, 8.7, -4, 7], [37, 6.5, -4, 7]], { m: along, round: [.3, .4], square: 3.4 }); // sole
+  }
+  return [S, M];
+}
+
+/** who: "woman" or "man" */
+export function makeLife(who = "woman") {
   const root = new T.Group(), links = {}, wood = surface(grain(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, envMapIntensity: .5, side: T.DoubleSide, defines: { LONG: "" } })), { envMapIntensity: .7, roughness: .42, clearcoat: .35, clearcoatRoughness: .28 }), metal = surface(new T.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .75, envMapIntensity: 1.1, side: T.DoubleSide }), { metalness: 1, roughness: .24, envMapIntensity: 1.5 });
-  const [S, M] = shapes(), list = [];
-  for (const [n, [parent, ...at]] of Object.entries(BONES)) {
+  const [S, M] = who === "man" ? man() : woman(), list = [];
+  for (const [n, [parent, ...at]] of Object.entries(skeleton(SIZE[who]))) {
     const g = links[n] = new T.Group(); g.position.set(...at); (parent ? links[parent] : root).add(g); const all = [];
     for (const [s, mat] of [[S[n], wood], [M[n], metal]]) if (s.i.length) { g.add(s.build(mat)); all.push(...s.p) }
     list.push({ o: g, tips: outermost(all) });

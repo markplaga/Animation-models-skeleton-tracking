@@ -165,14 +165,23 @@ function preview() {
 
 // ---- controls
 // Where they stand, and how wide the view must be. Staggered front to back so that stretched arms pass each other.
-const ALL = ["dancer", "life", "curvy", "wood", "bolt"], TALL = { dancer: 362, life: 352, curvy: 530, wood: 392, bolt: 392 }; // everyone, and how high their speech bubbles float
+const ALL = ["dancer", "life", "man", "curvy", "wood", "bolt"], TALL = { dancer: 362, life: 352, man: 378, curvy: 530, wood: 392, bolt: 392 }; // everyone, and how high their speech bubbles float
 const SPOTS = { life: [390, { life: [0, 0] }], wood: [390, { wood: [0, 0] }], bolt: [390, { bolt: [0, 0] }], "wood,bolt": [640, { wood: [128, 0], bolt: [-190, 0] }],
   "life,wood": [660, { life: [-140, -70], wood: [140, 70] }], "life,bolt": [620, { life: [118, 0], bolt: [-185, 0] }], "life,wood,bolt": [740, { life: [-5, -150], wood: [185, 70], bolt: [-195, 70] }],
   curvy: [500, { curvy: [0, 0] }], "life,curvy": [700, { curvy: [-115, 70], life: [165, -70] }], "curvy,wood": [760, { curvy: [-145, 70], wood: [180, -60] }], "curvy,bolt": [760, { curvy: [145, 70], bolt: [-190, -60] }],
   "life,curvy,wood": [860, { curvy: [-20, 120], life: [-215, -60], wood: [225, -40] }], "life,curvy,bolt": [860, { curvy: [20, 120], life: [205, -60], bolt: [-235, -40] }], "curvy,wood,bolt": [900, { curvy: [0, 120], wood: [240, -50], bolt: [-245, -50] }],
   "life,curvy,wood,bolt": [940, { curvy: [-80, 100], life: [70, -140], wood: [285, 0], bolt: [-290, -30] }] };
-/** Where everyone stands. The dancer goes to the left of whoever is with her, and in front of the candle. */
+/** Where everyone stands: [how wide the view is, { name: [x, y] }]. */
 function placed(who) {
+  if (!who.includes("man")) return around(who); const rest = who.filter(n => n !== "man"); if (!rest.length) return [410, { man: [0, 0] }];
+  if (rest.length < 3) { const [wide, spots] = around(rest); return [wide + 350, { man: [wide / 2, -60], ...Object.fromEntries(Object.entries(spots).map(([n, [x, y]]) => [n, [x - 135, y > -100 ? y - 60 : y]])) }] } // on the right
+  // Four or more would run off the table, so they stand in two rows, each looking between two others.
+  const gap = 270, back = ["bolt", "curvy", "wood"].filter(n => who.includes(n)), front = ["dancer", "life", "man"].filter(n => who.includes(n)), off = (back.length - front.length) % 2 ? 0 : gap / 4, spots = {};
+  for (const [row, y, o] of [[back, -10, -off], [front, -210, off]]) row.forEach((n, i) => { spots[n] = [(i - (row.length - 1) / 2) * gap + o + 30, y] });
+  return [gap * (Math.max(back.length, front.length) - 1) + 2 * off + 400, spots];
+}
+/** Without the man. The dancer goes to the left of whoever is with her, and in front of the candle. */
+function around(who) {
   const rest = ALL.filter(n => n !== "dancer" && who.includes(n)), base = rest.length ? SPOTS[rest.join()] : null; if (!who.includes("dancer")) return base; if (!base) return [390, { dancer: [0, 0] }];
   const [wide, spots] = base; return [wide + 290, { dancer: [-wide / 2, wide < 500 ? -40 : -190], ...Object.fromEntries(Object.entries(spots).map(([n, [x, y]]) => [n, [x + 145, y]])) }];
 }
@@ -288,7 +297,7 @@ try {
   for (const [k, m] of Object.entries(MOVES)) $("move").add(new Option(m.name, k));
   stage = makeStage($("stage")); stage.view.moved = () => { $("look").hidden = false }; stage.view.tapped = tap;
   for (const [n, S] of [["curvy", CurvySolver], ["wood", WoodSolver], ["bolt", BoltSolver]]) { const fig = loadFigure(robots[n]); stage.scene.add(fig.root); figures[n] = { fig, solver: new S(robots[n].joints), q: null } }
-  { const fig = makeLife(); stage.scene.add(fig.root); figures.life = { fig, solver: new LifeSolver(), q: null } }
+  for (const [n, kind] of [["life", "woman"], ["man", "man"]]) { const fig = makeLife(kind); stage.scene.add(fig.root); figures[n] = { fig, solver: new LifeSolver(), q: null } }
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) playing = false;
   try { const c = sessionStorage.getItem("copycat-code"); if (/^\d{6}$/.test(c)) connect(c) } catch { /* no memory of a code */ } // after a reload, the extra cameras find this page again
   say(""); show(); requestAnimationFrame(frame); if (playing) setTimeout(() => { if (set.source === "demo") greet(set.who[0], "hello", "Hi! Tap me.") }, 1800); document.fonts?.ready.then(layout);
