@@ -4,6 +4,9 @@ Goal, in the owner's words: "a web app that will realistically display figures, 
 
 The first version is built (see "The app"). Items under "Suggested design" that are not in it yet are proposals and can change.
 
+## Working with the owner
+- When the owner asks for a change, merge it into `main` and push once the tests pass. Don't ask first (standing instruction). `main` is the live site.
+
 ## The app
 - Plain static files, no build step. `npm start` serves it on port 8000, `npm test` runs the pose tests.
 - `src/pose.js`: all pose math, no dependencies. `src/human.js`: demo performer that emits MediaPipe-style landmarks. `src/figure.js`: robot loader, floor planting. `src/stage.js`: scene and camera. `src/tracker.js`: MediaPipe. `src/app.js`: sources and controls.
